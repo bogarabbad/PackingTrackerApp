@@ -14,6 +14,8 @@ data class UnidadTransporte(
     val placas: String?,
     val numeroEconomico: String?,
     val activo: Boolean,
+    val ubicacionId: Int? = null,
+    val idEstatus: Int? = null,
 ) {
     fun displayLabel(): String {
         val parts = listOfNotNull(

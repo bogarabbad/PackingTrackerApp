@@ -739,11 +739,7 @@ class EmbarquesActivity :
         binding.expedicionCierreValue.text = loaded.expedicion.fechaCierre?.let {
             ClientDateTime.format(it)
         } ?: getString(R.string.embarques_sin_cierre)
-        binding.expedicionEstatusText.text = if (loaded.abierta) {
-            getString(R.string.embarques_estatus_abierta)
-        } else {
-            getString(R.string.embarques_estatus_cerrada)
-        }
+        binding.expedicionEstatusText.text = ExpedicionEstatusLabel.of(this, loaded.expedicion)
         binding.expedicionInfoSection.visibility = View.VISIBLE
 
         binding.salidaValue.text = loaded.ubicacionSalida?.displayLabel()
@@ -927,7 +923,7 @@ class EmbarquesActivity :
         val ubicacionSalida: Ubicacion? = null,
     ) {
         val abierta: Boolean
-            get() = expedicion.abierta
+            get() = expedicion.abierta && expedicion.fechaCierre.isNullOrBlank()
 
         val directLotes: List<ExpedicionCargaLote>
             get() = carga.lotes.filter { it.embarcadoDirecto }

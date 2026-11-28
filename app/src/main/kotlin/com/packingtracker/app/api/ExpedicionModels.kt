@@ -3,6 +3,7 @@ package com.packingtracker.app.api
 data class Expedicion(
     val id: Int,
     val idUnidad: Int,
+    val idEstatus: Int,
     val fechaCierre: String?,
     val idUbicacionSalida: Int?,
     val ubicacionSalidaId: Int?,
@@ -11,8 +12,18 @@ data class Expedicion(
     val creadoEn: String,
     val actualizadoEn: String,
 ) {
+    /** Carga aún abierta (estatus ABIERTO). */
     val abierta: Boolean
-        get() = fechaCierre.isNullOrBlank()
+        get() = idEstatus == ExpedicionEstatusIds.ABIERTO
+
+    val enTransito: Boolean
+        get() = idEstatus == ExpedicionEstatusIds.TRANSITO
+
+    val enRecepcion: Boolean
+        get() = idEstatus == ExpedicionEstatusIds.RECEPCION
+
+    val puedeRecibir: Boolean
+        get() = enTransito || enRecepcion
 }
 
 data class ExpedicionLote(

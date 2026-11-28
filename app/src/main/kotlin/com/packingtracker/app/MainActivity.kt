@@ -17,6 +17,7 @@ import com.packingtracker.app.databinding.ActivityMainBinding
 import com.packingtracker.app.embarques.EmbarquesActivity
 import com.packingtracker.app.empaque.EmpaqueActivity
 import com.packingtracker.app.login.LoginActivity
+import com.packingtracker.app.recepciones.RecepcionesActivity
 import com.packingtracker.app.ui.UserSessionBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -38,6 +39,7 @@ class MainActivity : AppCompatActivity() {
         binding.gateConfigButton.setOnClickListener { openConfig() }
         binding.homeEmpaqueButton.setOnClickListener { openEmpaque() }
         binding.homeEmbarquesButton.setOnClickListener { openEmbarques() }
+        binding.homeRecepcionesButton.setOnClickListener { openRecepciones() }
         binding.menuButton.setOnClickListener {
             binding.drawerLayout.openDrawer(GravityCompat.START)
         }
@@ -48,6 +50,10 @@ class MainActivity : AppCompatActivity() {
         binding.drawerContent.drawerEmbarquesButton.setOnClickListener {
             binding.drawerLayout.closeDrawer(GravityCompat.START)
             openEmbarques()
+        }
+        binding.drawerContent.drawerRecepcionesButton.setOnClickListener {
+            binding.drawerLayout.closeDrawer(GravityCompat.START)
+            openRecepciones()
         }
         binding.drawerContent.drawerConfigButton.setOnClickListener {
             binding.drawerLayout.closeDrawer(GravityCompat.START)
@@ -89,6 +95,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun openEmbarques() {
         startActivity(Intent(this, EmbarquesActivity::class.java))
+    }
+
+    private fun openRecepciones() {
+        startActivity(Intent(this, RecepcionesActivity::class.java))
     }
 
     private fun logoutUser() {

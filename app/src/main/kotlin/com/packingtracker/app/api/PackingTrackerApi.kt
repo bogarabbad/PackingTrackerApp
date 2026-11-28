@@ -505,6 +505,167 @@ class PackingTrackerApi(
         executeEmpty(httpRequest)
     }
 
+    fun listRecepciones(
+        credentials: ApiCredentials,
+        page: Int = 1,
+        items: Int = 20,
+        idExpedicion: Int? = null,
+        ubicacionId: Int? = null,
+    ): PagedResult<Recepcion> {
+        val urlBuilder = "$root/recepciones".toHttpUrl().newBuilder()
+            .addQueryParameter("page", page.toString())
+            .addQueryParameter("items", items.toString())
+        if (idExpedicion != null) {
+            urlBuilder.addQueryParameter("id_expedicion", idExpedicion.toString())
+        }
+        if (ubicacionId != null) {
+            urlBuilder.addQueryParameter("ubicacion_id", ubicacionId.toString())
+        }
+
+        val httpRequest = Request.Builder()
+            .url(urlBuilder.build())
+            .get()
+            .header("Accept", "application/json")
+            .applyCredentials(credentials)
+            .build()
+
+        return executePaged(httpRequest) { array, meta ->
+            PagedResult(
+                items = array.mapObjects { parseRecepcion(it) },
+                meta = meta,
+            )
+        }
+    }
+
+    fun getRecepcion(credentials: ApiCredentials, id: Int): Recepcion {
+        val httpRequest = Request.Builder()
+            .url("$root/recepciones/$id")
+            .get()
+            .header("Accept", "application/json")
+            .applyCredentials(credentials)
+            .build()
+
+        return executeObject(httpRequest) { data, _ -> parseRecepcion(data) }
+    }
+
+    fun createRecepcion(
+        credentials: ApiCredentials,
+        request: CreateRecepcionRequest,
+    ): Recepcion {
+        val bodyJson = JSONObject()
+            .put("ID_EXPEDICION", request.idExpedicion)
+            .put("UBICACION_ID", request.ubicacionId)
+            .put("FECHA_CIERRE", request.fechaCierre ?: JSONObject.NULL)
+            .put("USUARIO_ID", request.usuarioId ?: JSONObject.NULL)
+            .put("ID_ORIGEN_USUARIO", request.idOrigenUsuario ?: JSONObject.NULL)
+            .toString()
+
+        val httpRequest = Request.Builder()
+            .url("$root/recepciones")
+            .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json")
+            .applyCredentials(credentials)
+            .build()
+
+        return executeObject(httpRequest) { data, _ -> parseRecepcion(data) }
+    }
+
+    fun updateRecepcion(
+        credentials: ApiCredentials,
+        id: Int,
+        request: UpdateRecepcionRequest,
+    ): Recepcion {
+        val bodyJson = JSONObject()
+            .put("ID_EXPEDICION", request.idExpedicion)
+            .put("UBICACION_ID", request.ubicacionId)
+            .put("FECHA_CIERRE", request.fechaCierre ?: JSONObject.NULL)
+            .put("USUARIO_ID", request.usuarioId ?: JSONObject.NULL)
+            .put("ID_ORIGEN_USUARIO", request.idOrigenUsuario ?: JSONObject.NULL)
+            .toString()
+
+        val httpRequest = Request.Builder()
+            .url("$root/recepciones/$id")
+            .put(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json")
+            .applyCredentials(credentials)
+            .build()
+
+        return executeObject(httpRequest) { data, _ -> parseRecepcion(data) }
+    }
+
+    fun deleteRecepcion(credentials: ApiCredentials, id: Int) {
+        val httpRequest = Request.Builder()
+            .url("$root/recepciones/$id")
+            .delete()
+            .header("Accept", "application/json")
+            .applyCredentials(credentials)
+            .build()
+
+        executeEmpty(httpRequest)
+    }
+
+    fun listRecepcionLotes(
+        credentials: ApiCredentials,
+        idRecepcion: Int,
+        page: Int = 1,
+        items: Int = 100,
+    ): PagedResult<RecepcionLote> {
+        val url = "$root/recepciones/$idRecepcion/lotes".toHttpUrl().newBuilder()
+            .addQueryParameter("page", page.toString())
+            .addQueryParameter("items", items.toString())
+            .build()
+
+        val httpRequest = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/json")
+            .applyCredentials(credentials)
+            .build()
+
+        return executePaged(httpRequest) { array, meta ->
+            PagedResult(
+                items = array.mapObjects { parseRecepcionLote(it) },
+                meta = meta,
+            )
+        }
+    }
+
+    fun createRecepcionLote(
+        credentials: ApiCredentials,
+        request: CreateRecepcionLoteRequest,
+    ): RecepcionLote {
+        val bodyJson = JSONObject()
+            .put("ID_RECEPCION", request.idRecepcion)
+            .put("ID_LOTE", request.idLote)
+            .put("OBSERVACIONES", request.observaciones ?: JSONObject.NULL)
+            .put("USUARIO_ID", request.usuarioId ?: JSONObject.NULL)
+            .put("ID_ORIGEN_USUARIO", request.idOrigenUsuario ?: JSONObject.NULL)
+            .toString()
+
+        val httpRequest = Request.Builder()
+            .url("$root/recepciones-lotes")
+            .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json")
+            .applyCredentials(credentials)
+            .build()
+
+        return executeObject(httpRequest) { data, _ -> parseRecepcionLote(data) }
+    }
+
+    fun deleteRecepcionLote(credentials: ApiCredentials, id: Int) {
+        val httpRequest = Request.Builder()
+            .url("$root/recepciones-lotes/$id")
+            .delete()
+            .header("Accept", "application/json")
+            .applyCredentials(credentials)
+            .build()
+
+        executeEmpty(httpRequest)
+    }
+
     fun createExpedicionLote(
         credentials: ApiCredentials,
         request: CreateExpedicionLoteRequest,
@@ -1013,6 +1174,8 @@ class PackingTrackerApi(
         placas = json.nullableString("PLACAS"),
         numeroEconomico = json.nullableString("NUMERO_ECONOMICO"),
         activo = json.getBoolean("ACTIVO"),
+        ubicacionId = json.nullableInt("UBICACION_ID"),
+        idEstatus = json.nullableInt("ID_ESTATUS"),
     )
 
     private fun parseUnidadMedida(json: JSONObject): UnidadMedida = UnidadMedida(
@@ -1085,9 +1248,32 @@ class PackingTrackerApi(
     private fun parseExpedicion(json: JSONObject): Expedicion = Expedicion(
         id = json.getInt("ID"),
         idUnidad = json.getInt("ID_UNIDAD"),
+        idEstatus = json.optInt("ID_ESTATUS", ExpedicionEstatusIds.ABIERTO),
         fechaCierre = json.nullableString("FECHA_CIERRE"),
         idUbicacionSalida = json.nullableInt("ID_UBICACION_SALIDA"),
         ubicacionSalidaId = json.nullableInt("UBICACION_SALIDA_ID"),
+        usuarioId = json.nullableInt("USUARIO_ID"),
+        idOrigenUsuario = json.nullableInt("ID_ORIGEN_USUARIO"),
+        creadoEn = json.getString("CREADO_EN"),
+        actualizadoEn = json.getString("ACTUALIZADO_EN"),
+    )
+
+    private fun parseRecepcion(json: JSONObject): Recepcion = Recepcion(
+        id = json.getInt("ID"),
+        idExpedicion = json.getInt("ID_EXPEDICION"),
+        ubicacionId = json.getInt("UBICACION_ID"),
+        fechaCierre = json.nullableString("FECHA_CIERRE"),
+        usuarioId = json.nullableInt("USUARIO_ID"),
+        idOrigenUsuario = json.nullableInt("ID_ORIGEN_USUARIO"),
+        creadoEn = json.getString("CREADO_EN"),
+        actualizadoEn = json.getString("ACTUALIZADO_EN"),
+    )
+
+    private fun parseRecepcionLote(json: JSONObject): RecepcionLote = RecepcionLote(
+        id = json.getInt("ID"),
+        idRecepcion = json.getInt("ID_RECEPCION"),
+        idLote = json.getInt("ID_LOTE"),
+        observaciones = json.nullableString("OBSERVACIONES"),
         usuarioId = json.nullableInt("USUARIO_ID"),
         idOrigenUsuario = json.nullableInt("ID_ORIGEN_USUARIO"),
         creadoEn = json.getString("CREADO_EN"),

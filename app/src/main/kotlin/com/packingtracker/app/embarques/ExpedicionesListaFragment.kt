@@ -65,6 +65,15 @@ class ExpedicionesListaFragment : Fragment() {
     private var totalPages = 1
     private var totalItems = 0
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        selectedAbierta = when (arguments?.getInt(ARG_ESTADO, 1)) {
+            0 -> null
+            2 -> false
+            else -> true
+        }
+    }
+
     override fun onAttach(context: Context) {
         super.onAttach(context)
         listener = parentFragment as? Listener ?: context as? Listener
@@ -342,11 +351,7 @@ class ExpedicionesListaFragment : Fragment() {
     }
 
     private fun buildMeta(expedicion: Expedicion): String {
-        val estado = if (expedicion.abierta) {
-            getString(R.string.embarques_estatus_abierta)
-        } else {
-            getString(R.string.embarques_estatus_cerrada)
-        }
+        val estado = ExpedicionEstatusLabel.of(requireContext(), expedicion)
         return getString(
             R.string.embarques_list_meta,
             estado,
@@ -451,6 +456,21 @@ class ExpedicionesListaFragment : Fragment() {
         const val TAG = "ExpedicionesListaOverlay"
         private const val PAGE_SIZE = 20
 
-        fun newInstance(): ExpedicionesListaFragment = ExpedicionesListaFragment()
+        private const val ARG_ESTADO = "estado_inicial"
+
+        /** Por defecto lista solo expediciones abiertas (comportamiento de Embarques). */
+        fun newInstance(abierta: Boolean? = true): ExpedicionesListaFragment =
+            ExpedicionesListaFragment().apply {
+                arguments = Bundle().apply {
+                    putInt(
+                        ARG_ESTADO,
+                        when (abierta) {
+                            true -> 1
+                            false -> 2
+                            null -> 0
+                        },
+                    )
+                }
+            }
     }
 }
