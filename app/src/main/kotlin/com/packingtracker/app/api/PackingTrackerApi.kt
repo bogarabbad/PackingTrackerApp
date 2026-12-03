@@ -1,5 +1,6 @@
 package com.packingtracker.app.api
 
+import com.packingtracker.app.debug.AppDebug
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -1363,6 +1364,7 @@ class PackingTrackerApi(
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
+            .addInterceptor(AppDebug.httpInterceptor())
             .build()
     }
 }
