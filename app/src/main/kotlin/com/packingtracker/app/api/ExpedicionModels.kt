@@ -16,14 +16,32 @@ data class Expedicion(
     val abierta: Boolean
         get() = idEstatus == ExpedicionEstatusIds.ABIERTO
 
+    val cerrada: Boolean
+        get() = idEstatus == ExpedicionEstatusIds.CERRADO
+
     val enTransito: Boolean
         get() = idEstatus == ExpedicionEstatusIds.TRANSITO
 
     val enRecepcion: Boolean
         get() = idEstatus == ExpedicionEstatusIds.RECEPCION
 
+    val pendienteRecepcion: Boolean
+        get() = idEstatus == ExpedicionEstatusIds.PENDIENTE_RECEPCION
+
     val puedeRecibir: Boolean
-        get() = enTransito || enRecepcion
+        get() = pendienteRecepcion || enRecepcion
+
+    /** Lista para que el chofer inicie el viaje. */
+    val puedeIniciar: Boolean
+        get() = cerrada && ubicacionSalidaId != null && !fechaCierre.isNullOrBlank()
+
+    /** Chofer marca llegada / estacionamiento en destino. */
+    val puedeLlegar: Boolean
+        get() = enTransito
+
+    /** Chofer reanuda tránsito tras recibir en destino. */
+    val puedeSalir: Boolean
+        get() = pendienteRecepcion
 }
 
 data class ExpedicionLote(

@@ -44,6 +44,8 @@ import com.packingtracker.app.api.Ubicacion
 import com.packingtracker.app.api.UnidadMedida
 import com.packingtracker.app.api.UpdateLoteProductoRequest
 import com.packingtracker.app.api.UpdateLoteReferenciaRequest
+import com.packingtracker.app.auth.AppModule
+import com.packingtracker.app.auth.ModuleGate
 import com.packingtracker.app.auth.UserSessionStore
 import com.packingtracker.app.config.AppConfigStore
 import com.packingtracker.app.databinding.ActivityEmpaqueBinding
@@ -86,6 +88,9 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!ModuleGate.ensureAccess(this, AppModule.EMPAQUE)) {
+            return
+        }
         binding = ActivityEmpaqueBinding.inflate(layoutInflater)
         setContentView(binding.root)
 

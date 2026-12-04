@@ -9,6 +9,7 @@ data class UserSession(
     val usuarioCodigo: String? = null,
     val usuarioNombre: String? = null,
     val usuarioUbicacionId: Int? = null,
+    val permisos: Set<String> = emptySet(),
 ) {
     val hasUbicacion: Boolean
         get() = usuarioUbicacionId != null
@@ -18,6 +19,8 @@ data class UserSession(
         if (expiresAtEpochMs <= 0L) return true
         return nowEpochMs < expiresAtEpochMs
     }
+
+    fun hasPermission(codigo: String): Boolean = permisos.contains(codigo)
 }
 
 class UserSessionStore(context: Context) {
@@ -30,6 +33,7 @@ class UserSessionStore(context: Context) {
         usuarioCodigo = prefs.getString(KEY_USUARIO_CODIGO, null),
         usuarioNombre = prefs.getString(KEY_USUARIO_NOMBRE, null),
         usuarioUbicacionId = prefs.getIntOrNull(KEY_USUARIO_UBICACION_ID),
+        permisos = prefs.getStringSet(KEY_PERMISOS, emptySet())?.toSet() ?: emptySet(),
     )
 
     fun save(session: UserSession) {
@@ -40,6 +44,7 @@ class UserSessionStore(context: Context) {
             .putString(KEY_USUARIO_CODIGO, session.usuarioCodigo)
             .putString(KEY_USUARIO_NOMBRE, session.usuarioNombre)
             .putIntOrClear(KEY_USUARIO_UBICACION_ID, session.usuarioUbicacionId)
+            .putStringSet(KEY_PERMISOS, HashSet(session.permisos))
             .apply()
     }
 
@@ -68,5 +73,6 @@ class UserSessionStore(context: Context) {
         private const val KEY_USUARIO_CODIGO = "usuario_codigo"
         private const val KEY_USUARIO_NOMBRE = "usuario_nombre"
         private const val KEY_USUARIO_UBICACION_ID = "usuario_ubicacion_id"
+        private const val KEY_PERMISOS = "permisos"
     }
 }

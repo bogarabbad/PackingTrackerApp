@@ -76,6 +76,14 @@ class PackingTrackerApi(
 
         return executeObject(httpRequest) { data, _ ->
             val usuario = data.getJSONObject("usuario")
+            val permisosArray = usuario.optJSONArray("PERMISOS") ?: JSONArray()
+            val permisos = LinkedHashSet<String>(permisosArray.length())
+            for (index in 0 until permisosArray.length()) {
+                val codigo = permisosArray.optString(index, "").trim()
+                if (codigo.isNotEmpty()) {
+                    permisos.add(codigo)
+                }
+            }
             LoginResult(
                 accessToken = data.getString("access_token"),
                 tokenType = data.getString("token_type"),
@@ -84,6 +92,7 @@ class PackingTrackerApi(
                 usuarioCodigo = usuario.getString("CODIGO"),
                 usuarioNombre = usuario.getString("NOMBRE"),
                 usuarioUbicacionId = usuario.nullableInt("UBICACION_ID"),
+                permisos = permisos,
             )
         }
     }
@@ -394,6 +403,7 @@ class PackingTrackerApi(
         items: Int = 20,
         idUnidad: Int? = null,
         abierta: Boolean? = null,
+        idEstatus: Int? = null,
         q: String? = null,
     ): PagedResult<Expedicion> {
         val urlBuilder = "$root/expediciones".toHttpUrl().newBuilder()
@@ -404,6 +414,9 @@ class PackingTrackerApi(
         }
         if (abierta != null) {
             urlBuilder.addQueryParameter("abierta", abierta.toString())
+        }
+        if (idEstatus != null) {
+            urlBuilder.addQueryParameter("id_estatus", idEstatus.toString())
         }
         if (!q.isNullOrBlank()) {
             urlBuilder.addQueryParameter("q", q.trim())
@@ -444,6 +457,39 @@ class PackingTrackerApi(
             .build()
 
         return executeObject(httpRequest) { data, _ -> parseExpedicionCarga(data) }
+    }
+
+    fun iniciarExpedicion(credentials: ApiCredentials, id: Int): Expedicion {
+        val httpRequest = Request.Builder()
+            .url("$root/expediciones/$id/iniciar")
+            .post(ByteArray(0).toRequestBody(null))
+            .header("Accept", "application/json")
+            .applyCredentials(credentials)
+            .build()
+
+        return executeObject(httpRequest) { data, _ -> parseExpedicion(data) }
+    }
+
+    fun llegarExpedicion(credentials: ApiCredentials, id: Int): Expedicion {
+        val httpRequest = Request.Builder()
+            .url("$root/expediciones/$id/llegar")
+            .post(ByteArray(0).toRequestBody(null))
+            .header("Accept", "application/json")
+            .applyCredentials(credentials)
+            .build()
+
+        return executeObject(httpRequest) { data, _ -> parseExpedicion(data) }
+    }
+
+    fun salirExpedicion(credentials: ApiCredentials, id: Int): Expedicion {
+        val httpRequest = Request.Builder()
+            .url("$root/expediciones/$id/salir")
+            .post(ByteArray(0).toRequestBody(null))
+            .header("Accept", "application/json")
+            .applyCredentials(credentials)
+            .build()
+
+        return executeObject(httpRequest) { data, _ -> parseExpedicion(data) }
     }
 
     fun createExpedicion(
@@ -942,6 +988,7 @@ class PackingTrackerApi(
         padreId: Int? = null,
         idTipo: Int? = null,
         embarcable: Boolean? = null,
+        ubicacionId: Int? = null,
     ): PagedResult<Lote> {
         val urlBuilder = "$root/lotes".toHttpUrl().newBuilder()
             .addQueryParameter("page", page.toString())
@@ -957,6 +1004,9 @@ class PackingTrackerApi(
         }
         if (embarcable != null) {
             urlBuilder.addQueryParameter("embarcable", embarcable.toString())
+        }
+        if (ubicacionId != null) {
+            urlBuilder.addQueryParameter("ubicacion_id", ubicacionId.toString())
         }
 
         val httpRequest = Request.Builder()

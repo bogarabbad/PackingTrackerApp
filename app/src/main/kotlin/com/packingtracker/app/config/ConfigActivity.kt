@@ -1,6 +1,7 @@
 package com.packingtracker.app.config
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -10,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -19,6 +21,7 @@ import com.packingtracker.app.api.ApiException
 import com.packingtracker.app.api.EnrollmentRequest
 import com.packingtracker.app.api.PackingTrackerApi
 import com.packingtracker.app.databinding.ActivityConfigBinding
+import com.packingtracker.app.debug.AppDebug
 import com.packingtracker.app.scan.ScanAction
 import com.packingtracker.app.scan.ScanPrefixes
 import com.packingtracker.app.ui.UserSessionBar
@@ -78,6 +81,27 @@ class ConfigActivity : AppCompatActivity() {
         binding.scanQrButton.setOnClickListener { requestCameraAndScan() }
         binding.enrollButton.setOnClickListener { enrollDevice() }
         binding.saveLocalButton.setOnClickListener { saveLocalPreferences() }
+        binding.shareDebugLogsButton.setOnClickListener { shareDebugLogs() }
+        binding.clearDebugLogsButton.setOnClickListener {
+            AppDebug.clearLogs()
+            Toast.makeText(this, R.string.config_debug_logs_cleared, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareDebugLogs() {
+        val file = AppDebug.logFileOrNull()
+        if (file == null || file.length() == 0L) {
+            Toast.makeText(this, R.string.config_debug_logs_empty, Toast.LENGTH_LONG).show()
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, getString(R.string.config_debug_logs_share_title))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, getString(R.string.config_share_debug_logs)))
     }
 
     private fun setupEtiquetaSizeControls(config: AppConfig) {

@@ -180,30 +180,18 @@ class LotesEmbarqueListaFragment : Fragment() {
         if (tiposById.isEmpty()) {
             tiposById = api.listLotesTipos(credentials).associateBy { it.id }
         }
-        val relaciones = api.listLotesUbicaciones(
-            credentials = credentials,
-            idTipo = ID_TIPO_ORIGEN,
-            ubicacionId = ubicacionId,
-            page = 1,
-            items = FETCH_LIMIT,
-        ).items
-        if (relaciones.isEmpty()) {
-            return emptyList()
-        }
-        val embarcableIds = api.listLotes(
+        val lotes = api.listLotes(
             credentials = credentials,
             page = 1,
             items = FETCH_LIMIT,
             embarcable = true,
-        ).items.map { it.id }.toSet()
+            ubicacionId = ubicacionId,
+        ).items
 
-        return relaciones
-            .map { it.idLote }
-            .distinct()
-            .filter { it in embarcableIds }
-            .mapNotNull { loteId ->
+        return lotes
+            .mapNotNull { lote ->
                 val detalle = try {
-                    api.getLoteDetalle(credentials, loteId)
+                    api.getLoteDetalle(credentials, lote.id)
                 } catch (error: ApiException) {
                     if (error.code == "not_found" || error.httpStatus == 404) {
                         return@mapNotNull null
@@ -213,7 +201,6 @@ class LotesEmbarqueListaFragment : Fragment() {
                 if (detalle.estatus != LoteEstatus.DISPONIBLE || detalle.lote.padreId != null) {
                     return@mapNotNull null
                 }
-                val lote = detalle.lote
                 LoteRow(
                     lote = lote,
                     tipoNombre = tiposById[lote.idTipo]?.nombre
@@ -337,7 +324,6 @@ class LotesEmbarqueListaFragment : Fragment() {
     companion object {
         const val TAG = "LotesEmbarqueListaOverlay"
         private const val ARG_UBICACION_ID = "ubicacion_id"
-        private const val ID_TIPO_ORIGEN = 1
         private const val FETCH_LIMIT = 100
 
         fun newInstance(ubicacionId: Int): LotesEmbarqueListaFragment {

@@ -290,6 +290,25 @@
                 android:text="@string/config_save_local"
                 android:textSize="15sp" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/shareDebugLogsButton"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:minHeight="48dp"
+                android:text="@string/config_share_debug_logs"
+                android:textSize="15sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/clearDebugLogsButton"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/config_clear_debug_logs"
+                android:textSize="15sp" />
+
             <ProgressBar
                 android:id="@+id/enrollProgress"
                 android:layout_width="wrap_content"

@@ -24,6 +24,7 @@ import com.packingtracker.app.api.Expedicion
 import com.packingtracker.app.api.PackingTrackerApi
 import com.packingtracker.app.api.PageMeta
 import com.packingtracker.app.api.PagedResult
+import com.packingtracker.app.api.Ubicacion
 import com.packingtracker.app.api.UnidadTransporte
 import com.packingtracker.app.auth.UserSessionStore
 import com.packingtracker.app.config.AppConfigStore
@@ -57,8 +58,12 @@ class ExpedicionesListaFragment : Fragment() {
     }
     private var unidadesOrdered: List<UnidadTransporte> = emptyList()
     private var unidadesById: Map<Int, UnidadTransporte> = emptyMap()
+    private val ubicacionesById = mutableMapOf<Int, Ubicacion?>()
     private var selectedUnidadId: Int? = null
     private var selectedAbierta: Boolean? = true
+    private var selectedIdEstatus: Int? = null
+    private var allowedIdEstatus: Set<Int> = emptySet()
+    private var lockIdEstatus: Boolean = false
     private var suppressUnidadCallback = false
     private var suppressEstadoCallback = false
     private var currentPage = 1
@@ -67,10 +72,31 @@ class ExpedicionesListaFragment : Fragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        selectedAbierta = when (arguments?.getInt(ARG_ESTADO, 1)) {
-            0 -> null
-            2 -> false
-            else -> true
+        val forcedList = arguments?.getIntArray(ARG_ID_ESTATUS_LIST)
+            ?.filter { it > 0 }
+            ?.toSet()
+            .orEmpty()
+        val forcedEstatus = arguments?.getInt(ARG_ID_ESTATUS, 0)?.takeIf { it > 0 }
+        when {
+            forcedList.isNotEmpty() -> {
+                allowedIdEstatus = forcedList
+                selectedIdEstatus = forcedList.singleOrNull()
+                selectedAbierta = if (forcedList.size > 1) false else null
+                lockIdEstatus = true
+            }
+            forcedEstatus != null -> {
+                allowedIdEstatus = setOf(forcedEstatus)
+                selectedIdEstatus = forcedEstatus
+                selectedAbierta = null
+                lockIdEstatus = true
+            }
+            else -> {
+                selectedAbierta = when (arguments?.getInt(ARG_ESTADO, 1)) {
+                    0 -> null
+                    2 -> false
+                    else -> true
+                }
+            }
         }
     }
 
@@ -143,7 +169,7 @@ class ExpedicionesListaFragment : Fragment() {
                 position: Int,
                 id: Long,
             ) {
-                if (suppressEstadoCallback) return
+                if (suppressEstadoCallback || lockIdEstatus) return
                 val newValue = when (position) {
                     1 -> true
                     2 -> false
@@ -151,6 +177,7 @@ class ExpedicionesListaFragment : Fragment() {
                 }
                 if (newValue == selectedAbierta) return
                 selectedAbierta = newValue
+                selectedIdEstatus = null
                 loadPage(1)
             }
 
@@ -208,7 +235,13 @@ class ExpedicionesListaFragment : Fragment() {
 
         val filterId = selectedFilterId()
         val filterUnidadId = selectedUnidadId
-        val filterAbierta = selectedAbierta
+        val multiEstatus = allowedIdEstatus.size > 1
+        val filterAbierta = when {
+            selectedIdEstatus != null && !multiEstatus -> null
+            multiEstatus -> false
+            else -> selectedAbierta
+        }
+        val filterIdEstatus = if (multiEstatus) null else selectedIdEstatus
         showLoading()
         viewLifecycleOwner.lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -219,17 +252,39 @@ class ExpedicionesListaFragment : Fragment() {
                             .sortedBy { it.displayLabel().lowercase() }
                         unidadesById = unidadesOrdered.associateBy { it.id }
                     }
-                    if (filterId != null) {
-                        lookupExpedicion(api, credentials, filterId, filterUnidadId, filterAbierta)
+                    val paged = if (filterId != null) {
+                        lookupExpedicion(
+                            api,
+                            credentials,
+                            filterId,
+                            filterUnidadId,
+                            filterAbierta,
+                            filterIdEstatus,
+                            allowedIdEstatus,
+                        )
                     } else {
-                        api.listExpediciones(
+                        val raw = api.listExpediciones(
                             credentials = credentials,
                             page = page,
                             items = PAGE_SIZE,
                             idUnidad = filterUnidadId,
                             abierta = filterAbierta,
+                            idEstatus = filterIdEstatus,
                         )
+                        if (allowedIdEstatus.isEmpty()) {
+                            raw
+                        } else {
+                            val filtered = raw.items.filter { it.idEstatus in allowedIdEstatus }
+                            PagedResult(items = filtered, meta = raw.meta)
+                        }
                     }
+                    paged.items.mapNotNull { it.ubicacionSalidaId }.distinct().forEach { id ->
+                        if (!ubicacionesById.containsKey(id)) {
+                            ubicacionesById[id] =
+                                runCatching { api.getUbicacion(credentials, id) }.getOrNull()
+                        }
+                    }
+                    paged
                 }
             }
 
@@ -257,6 +312,7 @@ class ExpedicionesListaFragment : Fragment() {
                                         R.string.embarques_list_unidad_fallback,
                                         expedicion.idUnidad,
                                     ),
+                                salidaNombre = salidaLabel(expedicion),
                                 meta = buildMeta(expedicion),
                             )
                         },
@@ -283,6 +339,8 @@ class ExpedicionesListaFragment : Fragment() {
         expedicionId: Int,
         filterUnidadId: Int?,
         filterAbierta: Boolean?,
+        filterIdEstatus: Int? = null,
+        allowedEstatus: Set<Int> = emptySet(),
     ): PagedResult<Expedicion> {
         val expedicion = try {
             api.getExpedicion(credentials, expedicionId)
@@ -295,7 +353,16 @@ class ExpedicionesListaFragment : Fragment() {
         if (filterUnidadId != null && expedicion.idUnidad != filterUnidadId) {
             return emptyPage()
         }
-        if (filterAbierta != null && expedicion.abierta != filterAbierta) {
+        if (allowedEstatus.isNotEmpty() && expedicion.idEstatus !in allowedEstatus) {
+            return emptyPage()
+        }
+        if (filterIdEstatus != null && expedicion.idEstatus != filterIdEstatus) {
+            return emptyPage()
+        }
+        if (filterAbierta != null &&
+            allowedEstatus.isEmpty() &&
+            expedicion.abierta != filterAbierta
+        ) {
             return emptyPage()
         }
         return PagedResult(
@@ -341,12 +408,14 @@ class ExpedicionesListaFragment : Fragment() {
             android.R.layout.simple_spinner_dropdown_item,
             labels,
         )
-        val selectedIndex = when (selectedAbierta) {
-            true -> 1
-            false -> 2
-            null -> 0
+        val selectedIndex = when {
+            lockIdEstatus -> 2
+            selectedAbierta == true -> 1
+            selectedAbierta == false -> 2
+            else -> 0
         }
         binding.filterEstadoSpinner.setSelection(selectedIndex, false)
+        binding.filterEstadoSpinner.isEnabled = !lockIdEstatus
         suppressEstadoCallback = false
     }
 
@@ -357,6 +426,19 @@ class ExpedicionesListaFragment : Fragment() {
             estado,
             ClientDateTime.format(expedicion.creadoEn),
         )
+    }
+
+    private fun salidaLabel(expedicion: Expedicion): String {
+        val id = expedicion.ubicacionSalidaId
+        if (id == null) {
+            return getString(R.string.embarques_list_salida_sin)
+        }
+        val ubicacion = ubicacionesById[id]
+        return if (ubicacion != null) {
+            getString(R.string.embarques_list_salida, ubicacion.displayLabel())
+        } else {
+            getString(R.string.embarques_list_salida_fallback, id)
+        }
     }
 
     private fun hideKeyboard() {
@@ -407,6 +489,7 @@ class ExpedicionesListaFragment : Fragment() {
     private data class ExpedicionRow(
         val expedicion: Expedicion,
         val unidadNombre: String,
+        val salidaNombre: String,
         val meta: String,
     )
 
@@ -446,6 +529,8 @@ class ExpedicionesListaFragment : Fragment() {
                     row.expedicion.id,
                 )
                 binding.expedicionUnidadText.text = row.unidadNombre
+                binding.expedicionSalidaText.text = row.salidaNombre
+                binding.expedicionSalidaText.visibility = View.VISIBLE
                 binding.expedicionMetaText.text = row.meta
                 binding.root.setOnClickListener { onClick(row) }
             }
@@ -457,6 +542,8 @@ class ExpedicionesListaFragment : Fragment() {
         private const val PAGE_SIZE = 20
 
         private const val ARG_ESTADO = "estado_inicial"
+        private const val ARG_ID_ESTATUS = "id_estatus"
+        private const val ARG_ID_ESTATUS_LIST = "id_estatus_list"
 
         /** Por defecto lista solo expediciones abiertas (comportamiento de Embarques). */
         fun newInstance(abierta: Boolean? = true): ExpedicionesListaFragment =
@@ -470,6 +557,22 @@ class ExpedicionesListaFragment : Fragment() {
                             null -> 0
                         },
                     )
+                }
+            }
+
+        /** Lista fija por `ID_ESTATUS` (p. ej. CERRADO). */
+        fun newInstanceForEstatus(idEstatus: Int): ExpedicionesListaFragment =
+            ExpedicionesListaFragment().apply {
+                arguments = Bundle().apply {
+                    putInt(ARG_ID_ESTATUS, idEstatus)
+                }
+            }
+
+        /** Lista restringida a varios estatus (flujo chofer). */
+        fun newInstanceForEstatusList(vararg idEstatus: Int): ExpedicionesListaFragment =
+            ExpedicionesListaFragment().apply {
+                arguments = Bundle().apply {
+                    putIntArray(ARG_ID_ESTATUS_LIST, idEstatus)
                 }
             }
     }

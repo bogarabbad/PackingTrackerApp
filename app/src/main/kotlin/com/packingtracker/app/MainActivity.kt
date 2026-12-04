@@ -10,7 +10,11 @@ import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.lifecycleScope
 import com.packingtracker.app.api.PackingTrackerApi
+import com.packingtracker.app.auth.AppModule
+import com.packingtracker.app.auth.ModuleAccess
+import com.packingtracker.app.auth.UserSession
 import com.packingtracker.app.auth.UserSessionStore
+import com.packingtracker.app.choferes.ChoferesActivity
 import com.packingtracker.app.config.AppConfigStore
 import com.packingtracker.app.config.ConfigActivity
 import com.packingtracker.app.databinding.ActivityMainBinding
@@ -27,6 +31,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var configStore: AppConfigStore
     private lateinit var sessionStore: UserSessionStore
+    private var requiereAuth: Boolean = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,23 +42,28 @@ class MainActivity : AppCompatActivity() {
         sessionStore = UserSessionStore(this)
 
         binding.gateConfigButton.setOnClickListener { openConfig() }
-        binding.homeEmpaqueButton.setOnClickListener { openEmpaque() }
-        binding.homeEmbarquesButton.setOnClickListener { openEmbarques() }
-        binding.homeRecepcionesButton.setOnClickListener { openRecepciones() }
+        binding.homeEmpaqueButton.setOnClickListener { openModule(AppModule.EMPAQUE) }
+        binding.homeEmbarquesButton.setOnClickListener { openModule(AppModule.EXPEDICIONES) }
+        binding.homeChoferesButton.setOnClickListener { openModule(AppModule.CHOFERES) }
+        binding.homeRecepcionesButton.setOnClickListener { openModule(AppModule.RECEPCIONES) }
         binding.menuButton.setOnClickListener {
             binding.drawerLayout.openDrawer(GravityCompat.START)
         }
         binding.drawerContent.drawerEmpaqueButton.setOnClickListener {
             binding.drawerLayout.closeDrawer(GravityCompat.START)
-            openEmpaque()
+            openModule(AppModule.EMPAQUE)
         }
         binding.drawerContent.drawerEmbarquesButton.setOnClickListener {
             binding.drawerLayout.closeDrawer(GravityCompat.START)
-            openEmbarques()
+            openModule(AppModule.EXPEDICIONES)
+        }
+        binding.drawerContent.drawerChoferesButton.setOnClickListener {
+            binding.drawerLayout.closeDrawer(GravityCompat.START)
+            openModule(AppModule.CHOFERES)
         }
         binding.drawerContent.drawerRecepcionesButton.setOnClickListener {
             binding.drawerLayout.closeDrawer(GravityCompat.START)
-            openRecepciones()
+            openModule(AppModule.RECEPCIONES)
         }
         binding.drawerContent.drawerConfigButton.setOnClickListener {
             binding.drawerLayout.closeDrawer(GravityCompat.START)
@@ -89,16 +99,19 @@ class MainActivity : AppCompatActivity() {
         startActivity(Intent(this, ConfigActivity::class.java))
     }
 
-    private fun openEmpaque() {
-        startActivity(Intent(this, EmpaqueActivity::class.java))
-    }
-
-    private fun openEmbarques() {
-        startActivity(Intent(this, EmbarquesActivity::class.java))
-    }
-
-    private fun openRecepciones() {
-        startActivity(Intent(this, RecepcionesActivity::class.java))
+    private fun openModule(module: AppModule) {
+        val session = sessionStore.load()
+        if (!ModuleAccess.canAccess(module, session, requiereAuth)) {
+            Toast.makeText(this, R.string.module_access_denied, Toast.LENGTH_LONG).show()
+            return
+        }
+        val target = when (module) {
+            AppModule.EMPAQUE -> EmpaqueActivity::class.java
+            AppModule.EXPEDICIONES -> EmbarquesActivity::class.java
+            AppModule.CHOFERES -> ChoferesActivity::class.java
+            AppModule.RECEPCIONES -> RecepcionesActivity::class.java
+        }
+        startActivity(Intent(this, target))
     }
 
     private fun logoutUser() {
@@ -131,6 +144,7 @@ class MainActivity : AppCompatActivity() {
                     requiereAuth = session.requiereAuth,
                 )
                 configStore.save(updated)
+                requiereAuth = session.requiereAuth
 
                 if (session.requiereAuth) {
                     val userSession = sessionStore.load()
@@ -138,10 +152,10 @@ class MainActivity : AppCompatActivity() {
                         startActivity(Intent(this@MainActivity, LoginActivity::class.java))
                         return@onSuccess
                     }
-                    showHome(userLabel = userSession.usuarioNombre ?: userSession.usuarioCodigo)
+                    showHome(userSession)
                 } else {
                     sessionStore.clear()
-                    showHome(userLabel = null)
+                    showHome(UserSession())
                 }
             }.onFailure {
                 showGate()
@@ -170,16 +184,50 @@ class MainActivity : AppCompatActivity() {
         binding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
     }
 
-    private fun showHome(userLabel: String?) {
+    private fun showHome(session: UserSession) {
         binding.topBar.visibility = View.VISIBLE
         binding.loadingContainer.visibility = View.GONE
         binding.gateContainer.visibility = View.GONE
         binding.homeContainer.visibility = View.VISIBLE
         binding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
 
-        val hasUser = !userLabel.isNullOrBlank()
+        val hasUser = !session.usuarioNombre.isNullOrBlank() || !session.usuarioCodigo.isNullOrBlank()
         binding.drawerContent.drawerLogoutButton.visibility =
             if (hasUser) View.VISIBLE else View.GONE
         UserSessionBar.bind(binding.userSession)
+
+        applyModuleVisibility(session)
+    }
+
+    private fun applyModuleVisibility(session: UserSession) {
+        val empaque = ModuleAccess.canAccess(AppModule.EMPAQUE, session, requiereAuth)
+        val expediciones = ModuleAccess.canAccess(AppModule.EXPEDICIONES, session, requiereAuth)
+        val choferes = ModuleAccess.canAccess(AppModule.CHOFERES, session, requiereAuth)
+        val recepciones = ModuleAccess.canAccess(AppModule.RECEPCIONES, session, requiereAuth)
+
+        setModuleVisible(binding.homeEmpaqueButton, empaque)
+        setModuleVisible(binding.homeEmbarquesButton, expediciones)
+        setModuleVisible(binding.homeChoferesButton, choferes)
+        setModuleVisible(binding.homeRecepcionesButton, recepciones)
+
+        binding.drawerContent.drawerEmpaqueButton.visibility =
+            if (empaque) View.VISIBLE else View.GONE
+        binding.drawerContent.drawerEmbarquesButton.visibility =
+            if (expediciones) View.VISIBLE else View.GONE
+        binding.drawerContent.drawerChoferesButton.visibility =
+            if (choferes) View.VISIBLE else View.GONE
+        binding.drawerContent.drawerRecepcionesButton.visibility =
+            if (recepciones) View.VISIBLE else View.GONE
+
+        val anyModule = empaque || expediciones || choferes || recepciones
+        if (!anyModule && requiereAuth) {
+            Toast.makeText(this, R.string.home_modules_empty, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun setModuleVisible(button: View, visible: Boolean) {
+        val visibility = if (visible) View.VISIBLE else View.GONE
+        button.visibility = visibility
+        (button.parent as? View)?.visibility = visibility
     }
 }

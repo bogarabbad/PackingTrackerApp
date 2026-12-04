@@ -1,17 +1,26 @@
 package com.packingtracker.app.debug
 
+import android.content.Context
 import android.util.Log
 import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import java.io.File
 import java.nio.charset.Charset
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
  * Interruptor global de logs de depuración en el dispositivo.
  * Pon [enabled] en `false` para silenciar todos los helpers de debug.
+ *
+ * En algunos equipos (p. ej. con depuración inalámbrica) Logcat no es legible
+ * (`0 B readable`). Por eso también se escribe en un archivo local:
+ * `files/debug/packing-debug.log`
  */
 object AppDebug {
     @JvmField
@@ -19,25 +28,76 @@ object AppDebug {
 
     private const val TAG = "PackingTrackerDebug"
     private const val CHUNK = 3500
+    private const val LOG_FILE_NAME = "packing-debug.log"
+    private const val MAX_LOG_BYTES = 2L * 1024L * 1024L
+
+    @Volatile
+    private var logFile: File? = null
+
+    private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+    private val lock = Any()
+
+    fun init(context: Context) {
+        val dir = File(context.applicationContext.filesDir, "debug")
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        logFile = File(dir, LOG_FILE_NAME)
+        announce()
+    }
+
+    fun logFileOrNull(): File? = logFile?.takeIf { it.exists() }
+
+    fun clearLogs() {
+        synchronized(lock) {
+            logFile?.writeText("")
+        }
+        d("AppDebug", "logs cleared")
+    }
+
+    fun announce() {
+        if (!enabled) return
+        val path = logFile?.absolutePath ?: "(sin archivo)"
+        val message = "AppDebug ENABLED — archivo: $path"
+        Log.i(TAG, message)
+        appendFile("I", "AppDebug", message)
+    }
 
     fun d(section: String, message: String) {
         if (!enabled) return
         val prefix = "[$section] "
+        // Info: en Logcat el nivel Debug suele estar oculto.
         if (message.length <= CHUNK) {
-            Log.d(TAG, prefix + message)
-            return
+            Log.i(TAG, prefix + message)
+        } else {
+            var offset = 0
+            var part = 1
+            while (offset < message.length) {
+                val end = minOf(offset + CHUNK, message.length)
+                Log.i(TAG, "$prefix(part $part) ${message.substring(offset, end)}")
+                offset = end
+                part += 1
+            }
         }
-        var offset = 0
-        var part = 1
-        while (offset < message.length) {
-            val end = minOf(offset + CHUNK, message.length)
-            Log.d(TAG, "$prefix(part $part) ${message.substring(offset, end)}")
-            offset = end
-            part += 1
-        }
+        appendFile("I", section, message)
     }
 
     fun httpInterceptor(): Interceptor = HttpDebugInterceptor()
+
+    private fun appendFile(level: String, section: String, message: String) {
+        val file = logFile ?: return
+        val stamp = timeFormat.format(Date())
+        val line = "$stamp $level [$section] $message\n"
+        synchronized(lock) {
+            runCatching {
+                if (file.exists() && file.length() > MAX_LOG_BYTES) {
+                    val trimmed = file.readText().takeLast((MAX_LOG_BYTES / 2).toInt())
+                    file.writeText("…(truncated)…\n$trimmed")
+                }
+                file.appendText(line)
+            }
+        }
+    }
 
     private class HttpDebugInterceptor : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {

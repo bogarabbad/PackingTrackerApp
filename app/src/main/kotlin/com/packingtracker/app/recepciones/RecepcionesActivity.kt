@@ -24,6 +24,8 @@ import com.packingtracker.app.api.RecepcionLote
 import com.packingtracker.app.api.Ubicacion
 import com.packingtracker.app.api.UnidadTransporte
 import com.packingtracker.app.api.UpdateRecepcionRequest
+import com.packingtracker.app.auth.AppModule
+import com.packingtracker.app.auth.ModuleGate
 import com.packingtracker.app.auth.UserSessionStore
 import com.packingtracker.app.config.AppConfigStore
 import com.packingtracker.app.databinding.ActivityRecepcionesBinding
@@ -57,6 +59,9 @@ class RecepcionesActivity :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!ModuleGate.ensureAccess(this, AppModule.RECEPCIONES)) {
+            return
+        }
         binding = ActivityRecepcionesBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -953,6 +958,8 @@ class RecepcionesActivity :
                 "sin_destino" -> getString(R.string.recepciones_error_sin_destino)
                 "lote_ya_recibido" -> getString(R.string.recepciones_error_lote_recibido)
                 "recepcion_cerrada" -> getString(R.string.recepciones_error_cerrada)
+                "expedicion_no_en_destino" ->
+                    getString(R.string.recepciones_error_no_en_destino)
                 "record_in_use", "http_409" -> getString(R.string.recepciones_error_in_use)
                 else -> getString(R.string.recepciones_error_generic, error.code)
             }

@@ -57,4 +57,5 @@ data class LoginResult(
     val usuarioCodigo: String,
     val usuarioNombre: String,
     val usuarioUbicacionId: Int? = null,
+    val permisos: Set<String> = emptySet(),
 )

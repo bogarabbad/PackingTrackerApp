@@ -56,4 +56,5 @@ object ExpedicionEstatusIds {
     const val TRANSITO = 3
     const val RECEPCION = 4
     const val FINALIZADO = 5
+    const val PENDIENTE_RECEPCION = 6
 }

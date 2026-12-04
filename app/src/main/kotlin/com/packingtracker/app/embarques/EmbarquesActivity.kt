@@ -29,6 +29,8 @@ import com.packingtracker.app.api.PackingTrackerApi
 import com.packingtracker.app.api.Ubicacion
 import com.packingtracker.app.api.UnidadTransporte
 import com.packingtracker.app.api.UpdateExpedicionRequest
+import com.packingtracker.app.auth.AppModule
+import com.packingtracker.app.auth.ModuleGate
 import com.packingtracker.app.auth.UserSessionStore
 import com.packingtracker.app.config.AppConfigStore
 import com.packingtracker.app.databinding.ActivityEmbarquesBinding
@@ -60,6 +62,9 @@ class EmbarquesActivity :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!ModuleGate.ensureAccess(this, AppModule.EXPEDICIONES)) {
+            return
+        }
         binding = ActivityEmbarquesBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -144,7 +149,8 @@ class EmbarquesActivity :
             Toast.makeText(this, R.string.embarques_error_cerrada, Toast.LENGTH_LONG).show()
             return
         }
-        val ubicacionId = sessionStore.load().usuarioUbicacionId
+        val ubicacionId = loaded.expedicion.ubicacionSalidaId
+            ?: sessionStore.load().usuarioUbicacionId
         if (ubicacionId == null) {
             Toast.makeText(this, R.string.embarques_lote_search_no_ubicacion, Toast.LENGTH_LONG).show()
             return
@@ -882,6 +888,8 @@ class EmbarquesActivity :
                 "unidad_ya_abierta" -> getString(R.string.embarques_error_unidad_abierta)
                 "expedicion_cerrada" -> getString(R.string.embarques_error_cerrada)
                 "lote_ya_embarcado" -> getString(R.string.embarques_error_lote_embarcado)
+                "expedicion_sin_ubicacion_salida" ->
+                    getString(R.string.embarques_error_sin_ubicacion_salida)
                 "record_in_use", "http_409" -> getString(R.string.embarques_error_in_use)
                 "usuario_sin_ubicacion" -> getString(R.string.error_usuario_sin_ubicacion)
                 else -> getString(R.string.embarques_error_generic, error.code)
@@ -895,6 +903,10 @@ class EmbarquesActivity :
             is ApiException -> when (error.code) {
                 "lote_not_embarcable", "not_found", "http_404" ->
                     getString(R.string.embarques_lote_not_embarcable, loteId)
+                "lote_origen_distinto" ->
+                    getString(R.string.embarques_lote_origen_distinto, loteId)
+                "expedicion_sin_ubicacion_salida" ->
+                    getString(R.string.embarques_error_sin_ubicacion_salida)
                 else -> mapError(error)
             }
             else -> getString(R.string.embarques_error_network)

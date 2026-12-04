@@ -13,6 +13,7 @@ object ExpedicionEstatusLabel {
             ExpedicionEstatusIds.TRANSITO -> R.string.embarques_estatus_transito
             ExpedicionEstatusIds.RECEPCION -> R.string.embarques_estatus_recepcion
             ExpedicionEstatusIds.FINALIZADO -> R.string.embarques_estatus_finalizada
+            ExpedicionEstatusIds.PENDIENTE_RECEPCION -> R.string.embarques_estatus_pendiente_recepcion
             else -> R.string.embarques_estatus_cerrada
         }
         return context.getString(res)

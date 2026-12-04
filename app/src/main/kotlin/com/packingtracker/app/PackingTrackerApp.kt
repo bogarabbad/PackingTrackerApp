@@ -3,6 +3,7 @@ package com.packingtracker.app
 import android.app.Application
 import com.packingtracker.app.config.DeviceIdentityStore
 import com.packingtracker.app.config.ThemePreferences
+import com.packingtracker.app.debug.AppDebug
 
 class PackingTrackerApp : Application() {
     lateinit var deviceUuid: String
@@ -12,5 +13,6 @@ class PackingTrackerApp : Application() {
         super.onCreate()
         ThemePreferences(this).apply()
         deviceUuid = DeviceIdentityStore(this).getOrCreate()
+        AppDebug.init(this)
     }
 }
