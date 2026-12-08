@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import com.packingtracker.app.R
 import com.packingtracker.app.api.LoteProducto
+import com.packingtracker.app.api.LoteReferencia
 import com.packingtracker.app.databinding.ItemLoteArbolBinding
 import com.packingtracker.app.databinding.ItemLoteDetalleLineaBinding
 import java.text.DecimalFormat
@@ -65,18 +66,10 @@ object RecepcionLoteContenidoUi {
             addEmpty(context, parent, context.getString(R.string.recepciones_contenido_referencias_empty))
         } else {
             raiz.referencias.forEach { referencia ->
-                val tipo = contenido.referenciasTiposById[referencia.idTipo]
-                val tipoLabel = tipo?.nombre?.takeIf { it.isNotBlank() }
-                    ?: tipo?.codigo?.takeIf { it.isNotBlank() }
-                    ?: "#${referencia.idTipo}"
                 addDetalleLine(
                     inflater = inflater,
                     parent = parent,
-                    primary = context.getString(
-                        R.string.recepciones_contenido_referencia_line,
-                        tipoLabel,
-                        referencia.referencia,
-                    ),
+                    primary = formatReferenciaLine(context, contenido, referencia),
                     secondary = referencia.descripcion?.takeIf { it.isNotBlank() },
                 )
             }
@@ -128,27 +121,88 @@ object RecepcionLoteContenidoUi {
             return
         }
 
-        nodo.productos.forEach { producto ->
+        val childDepth = depth + 1
+        addArbolSectionTitle(
+            context = context,
+            parent = parent,
+            depth = childDepth,
+            text = context.getString(
+                R.string.recepciones_contenido_hijo_productos_title,
+                nodo.productos.size,
+            ),
+        )
+        if (nodo.productos.isEmpty()) {
             addArbolLeafDetail(
                 context = context,
                 inflater = inflater,
                 parent = parent,
-                depth = depth + 1,
-                text = formatProductoLine(context, contenido, producto),
+                depth = childDepth,
+                text = context.getString(R.string.recepciones_contenido_hijo_productos_empty),
+                muted = true,
             )
+        } else {
+            nodo.productos.forEach { producto ->
+                addArbolLeafDetail(
+                    context = context,
+                    inflater = inflater,
+                    parent = parent,
+                    depth = childDepth,
+                    text = formatProductoLine(context, contenido, producto),
+                )
+            }
         }
-        nodo.referencias.forEach { referencia ->
+
+        addArbolSectionTitle(
+            context = context,
+            parent = parent,
+            depth = childDepth,
+            text = context.getString(
+                R.string.recepciones_contenido_hijo_referencias_title,
+                nodo.referencias.size,
+            ),
+        )
+        if (nodo.referencias.isEmpty()) {
             addArbolLeafDetail(
                 context = context,
                 inflater = inflater,
                 parent = parent,
-                depth = depth + 1,
-                text = context.getString(
-                    R.string.recepciones_contenido_referencia_short,
-                    referencia.referencia,
-                ),
+                depth = childDepth,
+                text = context.getString(R.string.recepciones_contenido_hijo_referencias_empty),
+                muted = true,
             )
+        } else {
+            nodo.referencias.forEach { referencia ->
+                addArbolLeafDetail(
+                    context = context,
+                    inflater = inflater,
+                    parent = parent,
+                    depth = childDepth,
+                    text = formatReferenciaLine(context, contenido, referencia),
+                )
+            }
         }
+    }
+
+    private fun formatReferenciaLine(
+        context: Context,
+        contenido: LoteRecepcionContenido,
+        referencia: LoteReferencia,
+    ): String {
+        return context.getString(
+            R.string.recepciones_contenido_referencia_line,
+            referenciaClave(contenido, referencia.idTipo),
+            referencia.referencia,
+        )
+    }
+
+    private fun referenciaClave(
+        contenido: LoteRecepcionContenido,
+        idTipo: Int,
+    ): String {
+        val tipo = contenido.referenciasTiposById[idTipo]
+        return tipo?.clave?.takeIf { it.isNotBlank() }
+            ?: tipo?.codigo?.takeIf { it.isNotBlank() }
+            ?: "#$idTipo"
     }
 
     private fun formatProductoLine(
@@ -161,7 +215,7 @@ object RecepcionLoteContenidoUi {
             ?: unidad?.nombre?.takeIf { it.isNotBlank() }
             ?: "#${producto.idUnidad}"
         val packing = producto.idLoteReferencia?.let { id ->
-            findReferenciaLabel(contenido, producto.idLote, id)
+            findReferenciaLabel(context, contenido, producto.idLote, id)
         }
         return if (packing.isNullOrBlank()) {
             context.getString(
@@ -182,6 +236,7 @@ object RecepcionLoteContenidoUi {
     }
 
     private fun findReferenciaLabel(
+        context: Context,
         contenido: LoteRecepcionContenido,
         loteId: Int,
         referenciaId: Int,
@@ -190,7 +245,7 @@ object RecepcionLoteContenidoUi {
             if (nodo.lote.id == loteId) {
                 val referencia = nodo.referencias.firstOrNull { it.id == referenciaId }
                 if (referencia != null) {
-                    return referencia.referencia
+                    return formatReferenciaLine(context, contenido, referencia)
                 }
             }
             nodo.hijos.forEach { hijo ->
@@ -201,12 +256,34 @@ object RecepcionLoteContenidoUi {
         return search(contenido.raiz)
     }
 
+    private fun addArbolSectionTitle(
+        context: Context,
+        parent: ViewGroup,
+        depth: Int,
+        text: String,
+    ) {
+        val indentPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            (depth * 16).toFloat(),
+            context.resources.displayMetrics,
+        ).toInt()
+        val view = android.widget.TextView(context).apply {
+            this.text = text
+            setTextColor(context.getColor(R.color.on_surface_variant))
+            textSize = 12f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(indentPx, dp(context, 6), 0, dp(context, 1))
+        }
+        parent.addView(view)
+    }
+
     private fun addArbolLeafDetail(
         context: Context,
         inflater: LayoutInflater,
         parent: ViewGroup,
         depth: Int,
         text: String,
+        muted: Boolean = false,
     ) {
         val row = ItemLoteArbolBinding.inflate(inflater, parent, false)
         val indentPx = TypedValue.applyDimension(
@@ -217,6 +294,9 @@ object RecepcionLoteContenidoUi {
         row.arbolIndent.layoutParams = LinearLayout.LayoutParams(indentPx, 1)
         row.arbolPrefixText.text = "· "
         row.arbolLineText.setTypeface(row.arbolLineText.typeface, android.graphics.Typeface.NORMAL)
+        row.arbolLineText.setTextColor(
+            context.getColor(if (muted) R.color.on_surface_variant else R.color.on_surface),
+        )
         row.arbolLineText.text = text
         parent.addView(row.root)
     }

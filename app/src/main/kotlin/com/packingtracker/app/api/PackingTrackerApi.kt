@@ -1338,6 +1338,7 @@ class PackingTrackerApi(
     private fun parseReferenciaTipo(json: JSONObject): ReferenciaTipo = ReferenciaTipo(
         id = json.getInt("ID"),
         codigo = json.getString("CODIGO"),
+        clave = json.optString("CLAVE", "").trim(),
         nombre = json.getString("NOMBRE"),
         activo = json.getBoolean("ACTIVO"),
     )

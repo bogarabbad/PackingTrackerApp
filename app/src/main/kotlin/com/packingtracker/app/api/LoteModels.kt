@@ -72,6 +72,7 @@ data class LoteReferencia(
 data class ReferenciaTipo(
     val id: Int,
     val codigo: String,
+    val clave: String,
     val nombre: String,
     val activo: Boolean,
 )

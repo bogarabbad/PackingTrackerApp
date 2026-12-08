@@ -257,8 +257,11 @@
     <string name="recepciones_contenido_producto_line_packing">%1$s · %2$s %3$s · %4$s</string>
     <string name="recepciones_contenido_referencias_title">Referencias (%1$d)</string>
     <string name="recepciones_contenido_referencias_empty">Sin referencias en este lote.</string>
-    <string name="recepciones_contenido_referencia_line">%1$s · %2$s</string>
-    <string name="recepciones_contenido_referencia_short">Ref. %1$s</string>
+    <string name="recepciones_contenido_referencia_line">[ %1$s ] %2$s</string>
+    <string name="recepciones_contenido_hijo_productos_title">Productos (%1$d)</string>
+    <string name="recepciones_contenido_hijo_productos_empty">Sin productos.</string>
+    <string name="recepciones_contenido_hijo_referencias_title">Referencias (%1$d)</string>
+    <string name="recepciones_contenido_hijo_referencias_empty">Sin referencias.</string>
     <string name="recepciones_cerrar">Cerrar recepción</string>
     <string name="recepciones_cerrar_confirm_title">Cerrar recepción</string>
     <string name="recepciones_cerrar_confirm_message">¿Cerrar la recepción #%1$d? Ya no se podrán recibir ni quitar lotes.</string>

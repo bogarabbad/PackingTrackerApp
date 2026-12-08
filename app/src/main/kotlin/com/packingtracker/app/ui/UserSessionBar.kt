@@ -1,9 +1,12 @@
 package com.packingtracker.app.ui
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.TextView
+import android.widget.Toast
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.packingtracker.app.R
 import com.packingtracker.app.api.ApiCredentialsResolver
@@ -14,6 +17,7 @@ import com.packingtracker.app.config.AppConfigStore
 import com.packingtracker.app.databinding.DialogUserSessionBinding
 import com.packingtracker.app.databinding.IncludeUserSessionBinding
 import com.packingtracker.app.databinding.ItemUserRoleBinding
+import com.packingtracker.app.login.LoginActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -79,11 +83,16 @@ object UserSessionBar {
             }
         }
 
-        MaterialAlertDialogBuilder(context)
+        val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.user_session_dialog_title)
             .setView(dialogBinding.root)
             .setPositiveButton(R.string.user_session_close, null)
             .show()
+
+        dialogBinding.userSessionLogoutButton.setOnClickListener {
+            dialog.dismiss()
+            logout(context, sessionStore)
+        }
 
         maybeResolveUbicacionLabel(
             sessionStore = sessionStore,
@@ -91,6 +100,16 @@ object UserSessionBar {
             valueView = dialogBinding.userSessionUbicacionValue,
             empty = empty,
         )
+    }
+
+    private fun logout(context: Context, sessionStore: UserSessionStore) {
+        sessionStore.clear()
+        Toast.makeText(context, R.string.nav_logout_done, Toast.LENGTH_SHORT).show()
+        val intent = Intent(context, LoginActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK,
+        )
+        context.startActivity(intent)
+        (context as? Activity)?.finish()
     }
 
     private fun ubicacionText(context: Context, session: UserSession, empty: String): String {

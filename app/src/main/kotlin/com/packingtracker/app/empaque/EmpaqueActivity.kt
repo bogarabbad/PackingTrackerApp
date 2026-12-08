@@ -709,10 +709,10 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
 
     private fun formatReferenciaOptionLabel(referencia: LoteReferencia): String {
         val tipo = referenciasTiposById[referencia.idTipo]
-        val tipoLabel = tipo?.nombre?.takeIf { it.isNotBlank() }
+        val clave = tipo?.clave?.takeIf { it.isNotBlank() }
             ?: tipo?.codigo?.takeIf { it.isNotBlank() }
-        return if (tipoLabel != null) {
-            "$tipoLabel · ${referencia.referencia}"
+        return if (clave != null) {
+            "[ $clave ] ${referencia.referencia}"
         } else {
             referencia.referencia
         }

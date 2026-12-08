@@ -34,9 +34,12 @@ import com.packingtracker.app.auth.ModuleGate
 import com.packingtracker.app.auth.UserSessionStore
 import com.packingtracker.app.config.AppConfigStore
 import com.packingtracker.app.databinding.ActivityEmbarquesBinding
+import com.packingtracker.app.databinding.DialogRecepcionLoteContenidoBinding
 import com.packingtracker.app.databinding.ItemLoteContenidoBinding
 import com.packingtracker.app.databinding.ItemUnidadBinding
 import com.packingtracker.app.login.LoginActivity
+import com.packingtracker.app.recepciones.LoteRecepcionContenidoLoader
+import com.packingtracker.app.recepciones.RecepcionLoteContenidoUi
 import com.packingtracker.app.ui.ClientDateTime
 import com.packingtracker.app.ui.UserSessionBar
 import java.time.Instant
@@ -800,6 +803,9 @@ class EmbarquesActivity :
                 lote.id,
                 tipoNombre,
             )
+            row.root.isClickable = true
+            row.root.isFocusable = true
+            row.root.setOnClickListener { showLoteContenido(lote.id) }
             if (loaded.abierta && lote.embarqueId != null) {
                 row.contenidoDeleteButton.visibility = View.VISIBLE
                 row.contenidoDeleteButton.setOnClickListener { confirmRemoveLote(lote) }
@@ -807,6 +813,68 @@ class EmbarquesActivity :
                 row.contenidoDeleteButton.visibility = View.GONE
             }
             binding.cargaList.addView(row.root)
+        }
+    }
+
+    private fun showLoteContenido(loteId: Int) {
+        val credentials = resolveCredentials() ?: return
+        val dialogBinding = DialogRecepcionLoteContenidoBinding.inflate(layoutInflater)
+        dialogBinding.loteHeaderText.text = getString(R.string.recepciones_contenido_header, loteId)
+        dialogBinding.loteTipoText.text = getString(R.string.recepciones_contenido_loading)
+        dialogBinding.observacionesSection.visibility = View.GONE
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.recepciones_contenido_dialog_title)
+            .setView(dialogBinding.root)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+
+        dialogBinding.contenidoList.removeAllViews()
+        val loading = android.widget.TextView(this).apply {
+            text = getString(R.string.recepciones_contenido_loading)
+            setTextColor(getColor(R.color.on_surface_variant))
+            textSize = 13f
+        }
+        dialogBinding.contenidoList.addView(loading)
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    LoteRecepcionContenidoLoader.load(
+                        api = PackingTrackerApi(configStore.load().serverUrl),
+                        credentials = credentials,
+                        loteId = loteId,
+                    )
+                }
+            }
+            if (!dialog.isShowing) return@launch
+            result.onSuccess { contenido ->
+                dialogBinding.loteTipoText.text = buildString {
+                    append(contenido.raiz.tipoNombre)
+                    append(" · ")
+                    append(
+                        if (contenido.raiz.esFinal) {
+                            getString(R.string.recepciones_contenido_kind_final)
+                        } else {
+                            getString(R.string.recepciones_contenido_kind_agrupador)
+                        },
+                    )
+                }
+                RecepcionLoteContenidoUi.render(
+                    this@EmbarquesActivity,
+                    dialogBinding.contenidoList,
+                    contenido,
+                )
+            }.onFailure { error ->
+                dialogBinding.loteTipoText.text = mapError(error)
+                dialogBinding.contenidoList.removeAllViews()
+                val errorView = android.widget.TextView(this@EmbarquesActivity).apply {
+                    text = mapError(error)
+                    setTextColor(getColor(R.color.on_surface_variant))
+                    textSize = 13f
+                }
+                dialogBinding.contenidoList.addView(errorView)
+            }
         }
     }
 
