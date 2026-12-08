@@ -459,6 +459,15 @@ class EmbarquesActivity :
                     if (detalle.estatus != LoteEstatus.DISPONIBLE || detalle.lote.padreId != null) {
                         throw ApiException(code = "lote_not_embarcable", httpStatus = 409)
                     }
+                    val destinos = api.listLotesUbicaciones(
+                        credentials = credentials,
+                        idLote = loteId,
+                        idTipo = ID_TIPO_DESTINO,
+                        items = 1,
+                    )
+                    if (destinos.items.isEmpty()) {
+                        throw ApiException(code = "sin_destino", httpStatus = 400)
+                    }
                     api.createExpedicionLote(
                         credentials,
                         CreateExpedicionLoteRequest(
@@ -907,8 +916,11 @@ class EmbarquesActivity :
                     getString(R.string.embarques_lote_not_embarcable, loteId)
                 "lote_origen_distinto" ->
                     getString(R.string.embarques_lote_origen_distinto, loteId)
+                "sin_destino" -> getString(R.string.embarques_lote_sin_destino, loteId)
                 "expedicion_sin_ubicacion_salida" ->
                     getString(R.string.embarques_error_sin_ubicacion_salida)
+                "usuario_suplantado", "auth_required", "forbidden" ->
+                    getString(R.string.embarques_error_auth)
                 else -> mapError(error)
             }
             else -> getString(R.string.embarques_error_network)
@@ -945,5 +957,6 @@ class EmbarquesActivity :
 
     companion object {
         private const val ORIGEN_USUARIO_INTERNO = 1
+        private const val ID_TIPO_DESTINO = 2
     }
 }
