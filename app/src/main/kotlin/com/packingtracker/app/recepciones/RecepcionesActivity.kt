@@ -30,6 +30,7 @@ import com.packingtracker.app.auth.ModuleGate
 import com.packingtracker.app.auth.UserSessionStore
 import com.packingtracker.app.config.AppConfigStore
 import com.packingtracker.app.databinding.ActivityRecepcionesBinding
+import com.packingtracker.app.databinding.DialogRecepcionObservacionesBinding
 import com.packingtracker.app.databinding.ItemLoteContenidoBinding
 import com.packingtracker.app.embarques.ExpedicionEstatusLabel
 import com.packingtracker.app.embarques.ExpedicionesListaFragment
@@ -530,11 +531,29 @@ class RecepcionesActivity :
             return
         }
         binding.loteScanInput.setText("")
-        recibirLote(loteId)
+        promptObservacionesAndRecibir(loteId)
         binding.loteScanInput.requestFocus()
     }
 
-    private fun recibirLote(loteId: Int) {
+    private fun promptObservacionesAndRecibir(loteId: Int) {
+        val dialogBinding = DialogRecepcionObservacionesBinding.inflate(layoutInflater)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.recepciones_observaciones_title, loteId))
+            .setView(dialogBinding.root)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.recepciones_observaciones_skip) { _, _ ->
+                recibirLote(loteId, observaciones = null)
+            }
+            .setPositiveButton(R.string.recepciones_observaciones_confirm) { _, _ ->
+                val observaciones = dialogBinding.observacionesInput.text?.toString()
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                recibirLote(loteId, observaciones)
+            }
+            .show()
+    }
+
+    private fun recibirLote(loteId: Int, observaciones: String?) {
         val loaded = loadedRecepcion ?: return
         val credentials = resolveCredentials() ?: return
         val usuarioId = sessionStore.load().usuarioId
@@ -548,6 +567,7 @@ class RecepcionesActivity :
                         CreateRecepcionLoteRequest(
                             idRecepcion = loaded.recepcion.id,
                             idLote = loteId,
+                            observaciones = observaciones,
                             usuarioId = usuarioId,
                             idOrigenUsuario = if (usuarioId != null) ORIGEN_USUARIO_INTERNO else null,
                         ),
@@ -962,6 +982,8 @@ class RecepcionesActivity :
                     getString(R.string.recepciones_error_destino_no_coincide)
                 "sin_destino" -> getString(R.string.recepciones_error_sin_destino)
                 "lote_ya_recibido" -> getString(R.string.recepciones_error_lote_recibido)
+                "usuario_suplantado", "auth_required", "forbidden" ->
+                    getString(R.string.recepciones_error_auth)
                 "recepcion_cerrada" -> getString(R.string.recepciones_error_cerrada)
                 "expedicion_no_en_destino" ->
                     getString(R.string.recepciones_error_no_en_destino)
@@ -976,6 +998,8 @@ class RecepcionesActivity :
         return when (error) {
             is ApiException -> when (error.code) {
                 "not_found", "http_404" -> getString(R.string.empaque_lote_not_found, loteId)
+                "lote_no_en_expedicion" ->
+                    getString(R.string.recepciones_error_lote_no_en_expedicion, loteId)
                 else -> mapError(error)
             }
             else -> getString(R.string.recepciones_error_network)

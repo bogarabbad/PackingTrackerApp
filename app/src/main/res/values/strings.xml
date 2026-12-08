@@ -82,6 +82,7 @@
     <string name="embarques_lote_invalid">ID de lote inválido</string>
     <string name="embarques_lote_not_embarcable">El lote #%1$d no está disponible para embarque</string>
     <string name="embarques_lote_origen_distinto">El lote #%1$d no pertenece a la ubicación de salida de la expedición</string>
+    <string name="embarques_lote_sin_destino">El lote #%1$d no tiene DESTINO asignado. Asígnalo en Empaque antes de embarcar.</string>
     <string name="embarques_error_sin_ubicacion_salida">La expedición no tiene ubicación de salida</string>
     <string name="embarques_carga_title">Carga (%1$d lotes · %2$d productos)</string>
     <string name="embarques_carga_empty">Sin lotes embarcados.</string>
@@ -267,6 +268,12 @@
     <string name="recepciones_error_duplicada">Ya existe una recepción de esa expedición en esa ubicación</string>
     <string name="recepciones_error_destino_no_coincide">El destino del lote no coincide con la ubicación receptora</string>
     <string name="recepciones_error_sin_destino">El lote no tiene destino asignado</string>
+    <string name="recepciones_error_lote_no_en_expedicion">El lote #%1$d no está embarcado en esta expedición</string>
+    <string name="recepciones_observaciones_title">Recibir lote #%1$d</string>
+    <string name="recepciones_observaciones_label">Observaciones</string>
+    <string name="recepciones_observaciones_hint">Opcional: faltante, sobrante, daño u otra nota.</string>
+    <string name="recepciones_observaciones_confirm">Recibir</string>
+    <string name="recepciones_observaciones_skip">Sin observaciones</string>
     <string name="recepciones_error_lote_recibido">El lote ya fue recibido</string>
     <string name="recepciones_error_cerrada">La recepción está cerrada</string>
     <string name="recepciones_error_in_use">La recepción está en uso y no se puede eliminar</string>
