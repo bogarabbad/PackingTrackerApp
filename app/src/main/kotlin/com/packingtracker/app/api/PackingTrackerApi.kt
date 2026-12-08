@@ -1,5 +1,6 @@
 package com.packingtracker.app.api
 
+import com.packingtracker.app.auth.UserRole
 import com.packingtracker.app.debug.AppDebug
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -84,6 +85,23 @@ class PackingTrackerApi(
                     permisos.add(codigo)
                 }
             }
+            val rolesArray = usuario.optJSONArray("ROLES") ?: JSONArray()
+            val roles = ArrayList<UserRole>(rolesArray.length())
+            for (index in 0 until rolesArray.length()) {
+                val roleJson = rolesArray.optJSONObject(index) ?: continue
+                val id = roleJson.optInt("ID", 0)
+                val codigo = roleJson.optString("CODIGO", "").trim()
+                val nombre = roleJson.optString("NOMBRE", "").trim()
+                if (id > 0 && codigo.isNotEmpty()) {
+                    roles.add(
+                        UserRole(
+                            id = id,
+                            codigo = codigo,
+                            nombre = nombre.ifBlank { codigo },
+                        ),
+                    )
+                }
+            }
             LoginResult(
                 accessToken = data.getString("access_token"),
                 tokenType = data.getString("token_type"),
@@ -93,6 +111,7 @@ class PackingTrackerApi(
                 usuarioNombre = usuario.getString("NOMBRE"),
                 usuarioUbicacionId = usuario.nullableInt("UBICACION_ID"),
                 permisos = permisos,
+                roles = roles,
             )
         }
     }
@@ -397,6 +416,30 @@ class PackingTrackerApi(
         return executeObject(httpRequest) { data, _ -> parseLote(data) }
     }
 
+    fun updateLote(
+        credentials: ApiCredentials,
+        id: Int,
+        request: UpdateLoteRequest,
+    ): Lote {
+        val bodyJson = JSONObject()
+            .put("ID_TIPO", request.idTipo)
+            .put("PADRE_ID", request.padreId ?: JSONObject.NULL)
+            .put("ID_UNIDAD", request.idUnidad ?: JSONObject.NULL)
+            .put("USUARIO_ID", request.usuarioId ?: JSONObject.NULL)
+            .put("ID_ORIGEN_USUARIO", request.idOrigenUsuario ?: JSONObject.NULL)
+            .toString()
+
+        val httpRequest = Request.Builder()
+            .url("$root/lotes/$id")
+            .put(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json")
+            .applyCredentials(credentials)
+            .build()
+
+        return executeObject(httpRequest) { data, _ -> parseLote(data) }
+    }
+
     fun listExpediciones(
         credentials: ApiCredentials,
         page: Int = 1,
@@ -404,6 +447,7 @@ class PackingTrackerApi(
         idUnidad: Int? = null,
         abierta: Boolean? = null,
         idEstatus: Int? = null,
+        idEstatusIn: Collection<Int>? = null,
         q: String? = null,
     ): PagedResult<Expedicion> {
         val urlBuilder = "$root/expediciones".toHttpUrl().newBuilder()
@@ -415,8 +459,13 @@ class PackingTrackerApi(
         if (abierta != null) {
             urlBuilder.addQueryParameter("abierta", abierta.toString())
         }
-        if (idEstatus != null) {
-            urlBuilder.addQueryParameter("id_estatus", idEstatus.toString())
+        val estatusFilter = when {
+            !idEstatusIn.isNullOrEmpty() -> idEstatusIn.distinct().sorted().joinToString(",")
+            idEstatus != null -> idEstatus.toString()
+            else -> null
+        }
+        if (estatusFilter != null) {
+            urlBuilder.addQueryParameter("id_estatus", estatusFilter)
         }
         if (!q.isNullOrBlank()) {
             urlBuilder.addQueryParameter("q", q.trim())
@@ -943,18 +992,49 @@ class PackingTrackerApi(
 
     fun getLoteDetalle(credentials: ApiCredentials, id: Int): LoteDetalle {
         val lote = getLote(credentials, id)
-        val recepcionId = firstIdByLote(
+        var recepcionId = firstIdByLote(
             path = "$root/recepciones-lotes",
             credentials = credentials,
             loteId = id,
             idField = "ID_RECEPCION",
         )
-        val expedicionId = firstIdByLote(
+        var expedicionId = firstIdByLote(
             path = "$root/expediciones-lotes",
             credentials = credentials,
             loteId = id,
             idField = "ID_EXPEDICION",
         )
+
+        // Embarcado/recibido se hereda de cualquier ancestro ya subido al transporte.
+        if (recepcionId == null && expedicionId == null) {
+            var ancestorId = lote.padreId
+            var depth = 0
+            while (ancestorId != null && depth < 32) {
+                val ancestorRecepcion = firstIdByLote(
+                    path = "$root/recepciones-lotes",
+                    credentials = credentials,
+                    loteId = ancestorId,
+                    idField = "ID_RECEPCION",
+                )
+                if (ancestorRecepcion != null) {
+                    recepcionId = ancestorRecepcion
+                    break
+                }
+                val ancestorExpedicion = firstIdByLote(
+                    path = "$root/expediciones-lotes",
+                    credentials = credentials,
+                    loteId = ancestorId,
+                    idField = "ID_EXPEDICION",
+                )
+                if (ancestorExpedicion != null) {
+                    expedicionId = ancestorExpedicion
+                    break
+                }
+                ancestorId = getLote(credentials, ancestorId).padreId
+                depth += 1
+            }
+        }
+
         val estatus = when {
             recepcionId != null -> LoteEstatus.RECIBIDO
             expedicionId != null -> LoteEstatus.EMBARCADO
@@ -1305,6 +1385,7 @@ class PackingTrackerApi(
         ubicacionSalidaId = json.nullableInt("UBICACION_SALIDA_ID"),
         usuarioId = json.nullableInt("USUARIO_ID"),
         idOrigenUsuario = json.nullableInt("ID_ORIGEN_USUARIO"),
+        choferUsuarioId = json.nullableInt("CHOFER_USUARIO_ID"),
         creadoEn = json.getString("CREADO_EN"),
         actualizadoEn = json.getString("ACTUALIZADO_EN"),
     )

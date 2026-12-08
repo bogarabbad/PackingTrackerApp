@@ -16,6 +16,7 @@ object RecepcionesDrawer {
         toolbar: MaterialToolbar,
         drawerContent: DrawerContentRecepcionesBinding,
         onConsultarRecepciones: () -> Unit,
+        onConsultarExpediciones: () -> Unit,
         onBeforeBack: () -> Boolean = { false },
     ) {
         toolbar.setNavigationOnClickListener {
@@ -29,6 +30,11 @@ object RecepcionesDrawer {
         drawerContent.drawerListaRecepcionesButton.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.START)
             onConsultarRecepciones()
+        }
+
+        drawerContent.drawerListaExpedicionesButton.setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            onConsultarExpediciones()
         }
 
         drawerContent.drawerHomeButton.setOnClickListener {

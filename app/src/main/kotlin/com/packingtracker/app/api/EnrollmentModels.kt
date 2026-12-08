@@ -1,5 +1,7 @@
 package com.packingtracker.app.api
 
+import com.packingtracker.app.auth.UserRole
+
 data class EnrollmentRequest(
     val token: String,
     val identificador: String,
@@ -58,4 +60,5 @@ data class LoginResult(
     val usuarioNombre: String,
     val usuarioUbicacionId: Int? = null,
     val permisos: Set<String> = emptySet(),
+    val roles: List<UserRole> = emptyList(),
 )

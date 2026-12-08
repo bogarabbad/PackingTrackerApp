@@ -28,6 +28,7 @@ import com.packingtracker.app.api.ApiException
 import com.packingtracker.app.api.CreateLoteProductoRequest
 import com.packingtracker.app.api.CreateLoteReferenciaRequest
 import com.packingtracker.app.api.CreateLoteRequest
+import com.packingtracker.app.api.UpdateLoteRequest
 import com.packingtracker.app.api.CreateLoteUbicacionRequest
 import com.packingtracker.app.api.Lote
 import com.packingtracker.app.api.LoteContenido
@@ -75,6 +76,8 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
     private var unidadesForTipo: List<UnidadMedida> = emptyList()
     private var selectedTipo: LoteTipo? = null
     private var loadedLote: LoadedLote? = null
+    private var pendingPadreId: Int? = null
+    private var pendingPadreNombre: String? = null
     private var filterFinales: Boolean = true
     private var productosFilterQuery: String = ""
     private var referenciasFilterQuery: String = ""
@@ -142,6 +145,22 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         binding.destinoClaveInput.setOnEditorActionListener { _, actionId, event ->
             if (isSubmitEditorAction(actionId, event)) {
                 submitDestinoScan()
+                true
+            } else {
+                false
+            }
+        }
+        binding.padreScanInput.setOnEditorActionListener { _, actionId, event ->
+            if (isSubmitEditorAction(actionId, event)) {
+                submitPadreScan()
+                true
+            } else {
+                false
+            }
+        }
+        binding.hijosScanInput.setOnEditorActionListener { _, actionId, event ->
+            if (isSubmitEditorAction(actionId, event)) {
+                submitHijoScan()
                 true
             } else {
                 false
@@ -394,6 +413,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         unidadesForTipo = emptyList()
         productosFilterQuery = ""
         referenciasFilterQuery = ""
+        clearPendingPadre()
         suppressProductosFilterCallback = true
         suppressReferenciasFilterCallback = true
         binding.productosFilterInput.setText("")
@@ -401,6 +421,8 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         binding.productosScanInput.setText("")
         binding.referenciasScanInput.setText("")
         binding.destinoClaveInput.setText("")
+        binding.hijosScanInput.setText("")
+        binding.padreScanInput.setText("")
         suppressProductosFilterCallback = false
         suppressReferenciasFilterCallback = false
         if (!keepInput) {
@@ -408,6 +430,13 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         }
         updateManagedLoteUi()
         updateActionButtons(busy = false)
+    }
+
+    private fun clearPendingPadre() {
+        pendingPadreId = null
+        pendingPadreNombre = null
+        binding.padreScanValue.visibility = View.GONE
+        binding.padreScanValue.text = ""
     }
 
     private fun clearSelection() {
@@ -424,6 +453,9 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
             binding.loteInfoSection.visibility = View.GONE
             binding.loteTipoValue.text = ""
             binding.lotePadreValue.text = ""
+            binding.lotePadreValue.setOnClickListener(null)
+            binding.lotePadreClearButton.visibility = View.GONE
+            binding.lotePadreClearButton.setOnClickListener(null)
             binding.loteCreadoValue.text = ""
             binding.loteEstatusText.text = ""
             binding.ubicacionesSection.visibility = View.GONE
@@ -435,6 +467,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
             binding.loteReferenciasList.removeAllViews()
             binding.loteReferenciasEmpty.visibility = View.GONE
             binding.productosScanSection.visibility = View.GONE
+            binding.hijosScanSection.visibility = View.GONE
             binding.loteContentsSection.visibility = View.GONE
             binding.loteContentsList.removeAllViews()
             binding.loteContentsEmpty.visibility = View.GONE
@@ -442,6 +475,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
             binding.productosRefreshButton.visibility = View.GONE
             binding.deleteBlockedText.visibility = View.GONE
             binding.deleteBlockedText.text = ""
+            updatePadreScanUi()
             return
         }
 
@@ -455,9 +489,22 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
             loaded.tipoNombre,
             clase,
         )
-        binding.lotePadreValue.text = loaded.lote.padreId?.let {
+        val padreId = loaded.lote.padreId
+        binding.lotePadreValue.text = padreId?.let {
             getString(R.string.empaque_lote_detail_padre, it)
         } ?: getString(R.string.empaque_lote_detail_sin_padre)
+        if (loaded.tipoEsFinal && padreId != null && loaded.canDeleteByEstatus) {
+            binding.lotePadreClearButton.visibility = View.VISIBLE
+            binding.lotePadreClearButton.setOnClickListener { confirmUnlinkPadre(padreId) }
+        } else {
+            binding.lotePadreClearButton.visibility = View.GONE
+            binding.lotePadreClearButton.setOnClickListener(null)
+        }
+        if (padreId != null) {
+            binding.lotePadreValue.setOnClickListener { lookupLoteById(padreId) }
+        } else {
+            binding.lotePadreValue.setOnClickListener(null)
+        }
         binding.loteCreadoValue.text = getString(
             R.string.empaque_lote_detail_creado,
             ClientDateTime.format(loaded.lote.creadoEn),
@@ -508,6 +555,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         binding.loteContentsList.removeAllViews()
 
         if (loaded.tipoEsFinal) {
+            binding.hijosScanSection.visibility = View.GONE
             binding.productosScanSection.visibility = View.VISIBLE
             binding.productosRefreshButton.visibility = View.VISIBLE
             binding.productosFilterInput.visibility = View.VISIBLE
@@ -523,7 +571,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
             } else {
                 binding.loteContentsEmpty.visibility = View.GONE
                 productos.forEach { producto ->
-                    addProductoRow(producto)
+                    addProductoRow(producto, editable = loaded.canDeleteByEstatus)
                 }
             }
             return
@@ -532,6 +580,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         binding.productosScanSection.visibility = View.GONE
         binding.productosRefreshButton.visibility = View.GONE
         binding.productosFilterInput.visibility = View.GONE
+        binding.hijosScanSection.visibility = View.VISIBLE
         val hijos = loaded.contenido.hijos
         binding.loteContentsTitle.text = getString(
             R.string.empaque_lote_contents_hijos,
@@ -542,6 +591,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
             binding.loteContentsEmpty.setText(R.string.empaque_lote_contents_hijos_empty)
         } else {
             binding.loteContentsEmpty.visibility = View.GONE
+            val canUnlinkHijos = !loaded.tipoEsFinal && loaded.canDeleteByEstatus
             hijos.forEach { hijo ->
                 addContenidoLine(
                     text = getString(
@@ -550,6 +600,12 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
                         tipoNombreFor(hijo.idTipo),
                     ),
                     parent = binding.loteContentsList,
+                    onClick = { lookupLoteById(hijo.id) },
+                    onDelete = if (canUnlinkHijos) {
+                        { confirmUnlinkHijo(hijo) }
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -573,7 +629,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         }
         binding.loteReferenciasEmpty.visibility = View.GONE
         referencias.forEach { referencia ->
-            addReferenciaRow(referencia)
+            addReferenciaRow(referencia, editable = loaded.canDeleteByEstatus)
         }
     }
 
@@ -622,14 +678,30 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
     private fun addContenidoLine(
         text: String,
         parent: ViewGroup,
+        onClick: (() -> Unit)? = null,
+        onDelete: (() -> Unit)? = null,
     ) {
         val item = ItemLoteContenidoBinding.inflate(LayoutInflater.from(this), parent, false)
         item.contenidoLineText.text = text
-        item.contenidoDeleteButton.visibility = View.GONE
+        if (onDelete != null) {
+            item.contenidoDeleteButton.visibility = View.VISIBLE
+            item.contenidoDeleteButton.contentDescription =
+                getString(R.string.empaque_hijo_unlink)
+            item.contenidoDeleteButton.setOnClickListener { onDelete() }
+        } else {
+            item.contenidoDeleteButton.visibility = View.GONE
+            item.contenidoDeleteButton.setOnClickListener(null)
+        }
+        if (onClick != null) {
+            item.root.setOnClickListener { onClick() }
+        } else {
+            item.root.setOnClickListener(null)
+            item.root.isClickable = false
+        }
         parent.addView(item.root)
     }
 
-    private fun addProductoRow(producto: LoteProducto) {
+    private fun addProductoRow(producto: LoteProducto, editable: Boolean) {
         val item = ItemLoteProductoBinding.inflate(
             LayoutInflater.from(this),
             binding.loteContentsList,
@@ -655,6 +727,17 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
             item.productoUnidadSpinner.setSelection(selectedIndex)
         }
         item.productoSaveButton.visibility = View.GONE
+        item.productoClaveInput.isEnabled = editable
+        item.productoCantidadInput.isEnabled = editable
+        item.productoUnidadSpinner.isEnabled = editable
+        item.productoDeleteButton.visibility = if (editable) View.VISIBLE else View.GONE
+
+        if (!editable) {
+            item.productoSaveButton.setOnClickListener(null)
+            item.productoDeleteButton.setOnClickListener(null)
+            binding.loteContentsList.addView(item.root)
+            return
+        }
 
         val refreshDirty = {
             val clave = item.productoClaveInput.text?.toString().orEmpty().trim()
@@ -697,7 +780,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         binding.loteContentsList.addView(item.root)
     }
 
-    private fun addReferenciaRow(referencia: LoteReferencia) {
+    private fun addReferenciaRow(referencia: LoteReferencia, editable: Boolean) {
         val item = ItemLoteReferenciaBinding.inflate(
             LayoutInflater.from(this),
             binding.loteReferenciasList,
@@ -715,6 +798,16 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         }
         item.referenciaValorInput.setText(referencia.referencia)
         item.referenciaSaveButton.visibility = View.GONE
+        item.referenciaTipoSpinner.isEnabled = editable
+        item.referenciaValorInput.isEnabled = editable
+        item.referenciaDeleteButton.visibility = if (editable) View.VISIBLE else View.GONE
+
+        if (!editable) {
+            item.referenciaSaveButton.setOnClickListener(null)
+            item.referenciaDeleteButton.setOnClickListener(null)
+            binding.loteReferenciasList.addView(item.root)
+            return
+        }
 
         val refreshDirty = {
             val tipo = tiposRef.getOrNull(item.referenciaTipoSpinner.selectedItemPosition)
@@ -817,6 +910,10 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
     private fun submitProductoScan() {
         val loaded = loadedLote ?: return
         if (!loaded.tipoEsFinal) return
+        if (!loaded.canDeleteByEstatus) {
+            Toast.makeText(this, R.string.empaque_contenido_blocked_estatus, Toast.LENGTH_LONG).show()
+            return
+        }
         val clave = binding.productosScanInput.text?.toString().orEmpty().trim()
         if (clave.isEmpty()) return
         if (unidadesForTipo.isEmpty()) {
@@ -908,6 +1005,10 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
 
     private fun submitReferenciaScan() {
         val loaded = loadedLote ?: return
+        if (!loaded.canDeleteByEstatus) {
+            Toast.makeText(this, R.string.empaque_contenido_blocked_estatus, Toast.LENGTH_LONG).show()
+            return
+        }
         val valor = binding.referenciasScanInput.text?.toString().orEmpty().trim()
         if (valor.isEmpty()) return
         val tiposRef = referenciasTiposOrdered()
@@ -1131,19 +1232,63 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         binding.deleteLoteButton.alpha = if (canDelete) 1f else 0.35f
         binding.printEtiquetaButton.alpha = if (canPrint) 1f else 0.35f
         updateTipoControlsEnabled(canChangeTipo)
-        val canEditContenido = !busy && hasLote
-        binding.referenciasRefreshButton.isEnabled = canEditContenido
-        binding.productosRefreshButton.isEnabled = canEditContenido
-        binding.productosFilterInput.isEnabled = canEditContenido
+        val canBrowseContenido = !busy && hasLote
+        val canEditContenido = canBrowseContenido && loadedLote?.canDeleteByEstatus == true
+        binding.referenciasRefreshButton.isEnabled = canBrowseContenido
+        binding.productosRefreshButton.isEnabled = canBrowseContenido
+        binding.productosFilterInput.isEnabled = canBrowseContenido
         binding.productosScanInput.isEnabled = canEditContenido
         binding.productosScanUnidadSpinner.isEnabled = canEditContenido
-        binding.referenciasFilterInput.isEnabled = canEditContenido
+        binding.referenciasFilterInput.isEnabled = canBrowseContenido
         binding.referenciasScanInput.isEnabled = canEditContenido
         binding.referenciasScanTipoSpinner.isEnabled = canEditContenido
-        val canEditDestino = canEditContenido &&
-            (loadedLote?.canDeleteByEstatus == true) &&
-            sessionStore.load().hasUbicacion
+        val canEditHijos = canEditContenido && loadedLote?.tipoEsFinal == false
+        binding.hijosScanInput.isEnabled = canEditHijos
+        val canEditDestino = canEditContenido && sessionStore.load().hasUbicacion
         binding.destinoClaveInput.isEnabled = canEditDestino
+        val canUnlinkPadre = !busy &&
+            loadedLote?.tipoEsFinal == true &&
+            loadedLote?.lote?.padreId != null &&
+            loadedLote?.canDeleteByEstatus == true
+        binding.lotePadreClearButton.isEnabled = canUnlinkPadre
+        binding.lotePadreClearButton.alpha = if (canUnlinkPadre) 1f else 0.35f
+        updatePadreScanUi(busy = busy)
+    }
+
+    private fun canShowPadreScanForCreate(): Boolean {
+        return loadedLote == null &&
+            filterFinales &&
+            selectedTipo?.esFinal == true
+    }
+
+    private fun canShowPadreScanForAssign(): Boolean {
+        val loaded = loadedLote ?: return false
+        return loaded.tipoEsFinal &&
+            loaded.lote.padreId == null &&
+            loaded.canDeleteByEstatus
+    }
+
+    private fun updatePadreScanUi(busy: Boolean = false) {
+        val forCreate = !busy && canShowPadreScanForCreate()
+        val forAssign = !busy && canShowPadreScanForAssign()
+        val showPadreScan = forCreate || forAssign
+        binding.padreScanSection.visibility = if (showPadreScan) View.VISIBLE else View.GONE
+        binding.padreScanInput.isEnabled = showPadreScan
+        binding.padreScanTitle.setText(
+            if (forAssign) R.string.empaque_padre_assign_title else R.string.empaque_padre_scan_title,
+        )
+        val padreId = pendingPadreId
+        val padreNombre = pendingPadreNombre
+        if (forCreate && padreId != null && padreNombre != null) {
+            binding.padreScanValue.visibility = View.VISIBLE
+            binding.padreScanValue.text = getString(
+                R.string.empaque_padre_scan_assigned,
+                padreId,
+                padreNombre,
+            )
+        } else {
+            binding.padreScanValue.visibility = View.GONE
+        }
     }
 
     private fun updateTipoControlsEnabled(enabled: Boolean) {
@@ -1277,6 +1422,10 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         if (loadedLote != null) return
         if (filterFinales == finales) return
         filterFinales = finales
+        if (!finales) {
+            clearPendingPadre()
+            binding.padreScanInput.setText("")
+        }
         applyFilterIconStyles()
 
         val stillVisible = selectedTipo?.let { it.esFinal == filterFinales } == true
@@ -1285,6 +1434,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         }
         renderTipos()
         updateSelectionUi()
+        updateActionButtons(busy = false)
         binding.tiposScroll.scrollTo(0, 0)
     }
 
@@ -1340,6 +1490,10 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
 
     private fun selectTipo(tipo: LoteTipo) {
         if (loadedLote != null) return
+        if (!tipo.esFinal && pendingPadreId != null) {
+            clearPendingPadre()
+            binding.padreScanInput.setText("")
+        }
         selectedTipo = tipo
         updateSelectionUi()
         refreshTipoButtonStyles()
@@ -1439,17 +1593,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
             return
         }
 
-        val loaded = loadedLote
-        val padreId = if (
-            tipo.esFinal &&
-            loaded != null &&
-            !loaded.tipoEsFinal &&
-            loaded.canDeleteByEstatus
-        ) {
-            loaded.lote.id
-        } else {
-            null
-        }
+        val padreId = if (tipo.esFinal) pendingPadreId else null
 
         val usuarioId = session.usuarioId
         val request = CreateLoteRequest(
@@ -1464,6 +1608,11 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val api = PackingTrackerApi(config.serverUrl)
+                    if (padreId != null) {
+                        val detallePadre = api.getLoteDetalle(credentials, padreId)
+                        val tipoPadre = resolveTipo(api, credentials, detallePadre.lote.idTipo)
+                        assertPadreAgrupadorDisponible(detallePadre, tipoPadre)
+                    }
                     val created = api.createLote(credentials, request)
                     ensureOrigenFromUsuario(
                         api = api,
@@ -1477,6 +1626,8 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
             }
             setCreating(false)
             result.onSuccess { snapshot ->
+                clearPendingPadre()
+                binding.padreScanInput.setText("")
                 applyLoteDetalle(snapshot)
                 Toast.makeText(
                     this@EmpaqueActivity,
@@ -1484,7 +1635,333 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
                     Toast.LENGTH_SHORT,
                 ).show()
             }.onFailure { error ->
-                Toast.makeText(this@EmpaqueActivity, mapError(error), Toast.LENGTH_LONG).show()
+                val message = if (padreId != null && error is ApiException) {
+                    when (error.code) {
+                        "padre_embarcado" -> {
+                            clearPendingPadre()
+                            binding.padreScanInput.setText("")
+                            updatePadreScanUi()
+                            getString(R.string.empaque_padre_embarcado, padreId)
+                        }
+                        "padre_es_final" -> getString(R.string.empaque_padre_es_final, padreId)
+                        "padre_tiene_padre" -> getString(R.string.empaque_padre_tiene_padre, padreId)
+                        else -> mapError(error)
+                    }
+                } else {
+                    mapError(error)
+                }
+                Toast.makeText(this@EmpaqueActivity, message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun assertPadreAgrupadorDisponible(detalle: LoteDetalle, tipo: LoteTipo?) {
+        when {
+            tipo == null || tipo.esFinal ->
+                throw ApiException(code = "padre_es_final", httpStatus = 409)
+            detalle.lote.padreId != null ->
+                throw ApiException(code = "padre_tiene_padre", httpStatus = 409)
+            detalle.expedicionId != null ||
+                detalle.recepcionId != null ||
+                detalle.estatus == LoteEstatus.EMBARCADO ||
+                detalle.estatus == LoteEstatus.RECIBIDO ->
+                throw ApiException(code = "padre_embarcado", httpStatus = 409)
+        }
+    }
+
+    private fun submitPadreScan() {
+        val loadedForAssign = loadedLote?.takeIf {
+            it.tipoEsFinal && it.lote.padreId == null && it.canDeleteByEstatus
+        }
+        val createMode = loadedLote == null && selectedTipo?.esFinal == true
+        if (!createMode && loadedForAssign == null) return
+
+        val raw = binding.padreScanInput.text?.toString().orEmpty().trim()
+        if (raw.isEmpty()) {
+            if (createMode) {
+                clearPendingPadre()
+                Toast.makeText(this, R.string.empaque_padre_scan_cleared, Toast.LENGTH_SHORT).show()
+                updatePadreScanUi()
+            }
+            return
+        }
+        val padreId = raw.filter { it.isDigit() }.toIntOrNull()
+        if (padreId == null || padreId < 1) {
+            Toast.makeText(this, R.string.empaque_lote_invalid_id, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (loadedForAssign != null && padreId == loadedForAssign.lote.id) {
+            Toast.makeText(this, R.string.empaque_padre_self, Toast.LENGTH_SHORT).show()
+            return
+        }
+        binding.padreScanInput.setText(padreId.toString())
+        val credentials = resolveEmpaqueCredentials() ?: return
+        val session = sessionStore.load()
+        hideKeyboard()
+        setCreating(true)
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val api = PackingTrackerApi(configStore.load().serverUrl)
+                    val detalle = api.getLoteDetalle(credentials, padreId)
+                    val tipo = resolveTipo(api, credentials, detalle.lote.idTipo)
+                    val tipoNombre = tipo?.nombre ?: tipoNombreFor(detalle.lote.idTipo)
+                    assertPadreAgrupadorDisponible(detalle, tipo)
+                    if (loadedForAssign != null) {
+                        val usuarioId = session.usuarioId
+                        api.updateLote(
+                            credentials,
+                            loadedForAssign.lote.id,
+                            UpdateLoteRequest(
+                                idTipo = loadedForAssign.lote.idTipo,
+                                padreId = detalle.lote.id,
+                                idUnidad = loadedForAssign.lote.idUnidad,
+                                usuarioId = usuarioId,
+                                idOrigenUsuario = if (usuarioId != null) {
+                                    ORIGEN_USUARIO_INTERNO
+                                } else {
+                                    null
+                                },
+                            ),
+                        )
+                        val snapshot = loadFullLote(api, credentials, loadedForAssign.lote.id)
+                        Triple(detalle.lote.id, tipoNombre, snapshot)
+                    } else {
+                        Triple(detalle.lote.id, tipoNombre, null as LoteSnapshot?)
+                    }
+                }
+            }
+            setCreating(false)
+            result.onSuccess { (resolvedPadreId, tipoNombre, snapshot) ->
+                if (snapshot != null) {
+                    binding.padreScanInput.setText("")
+                    clearPendingPadre()
+                    applyLoteDetalle(snapshot)
+                    Toast.makeText(
+                        this@EmpaqueActivity,
+                        getString(R.string.empaque_padre_linked, resolvedPadreId, tipoNombre),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    pendingPadreId = resolvedPadreId
+                    pendingPadreNombre = tipoNombre
+                    updatePadreScanUi()
+                    Toast.makeText(
+                        this@EmpaqueActivity,
+                        getString(R.string.empaque_padre_scan_assigned, resolvedPadreId, tipoNombre),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }.onFailure { error ->
+                if (createMode) {
+                    clearPendingPadre()
+                    updatePadreScanUi()
+                }
+                val message = when {
+                    error is ApiException && error.code == "padre_es_final" ->
+                        getString(R.string.empaque_padre_es_final, padreId)
+                    error is ApiException && error.code == "padre_tiene_padre" ->
+                        getString(R.string.empaque_padre_tiene_padre, padreId)
+                    error is ApiException && error.code == "padre_embarcado" ->
+                        getString(R.string.empaque_padre_embarcado, padreId)
+                    error is ApiException && error.code == "padre_invalid" ->
+                        getString(R.string.empaque_padre_invalid, padreId)
+                    error is ApiException &&
+                        (error.code == "not_found" || error.httpStatus == 404) ->
+                        getString(R.string.empaque_padre_not_found, padreId)
+                    else -> mapError(error)
+                }
+                Toast.makeText(this@EmpaqueActivity, message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun resolveTipo(
+        api: PackingTrackerApi,
+        credentials: ApiCredentials,
+        idTipo: Int,
+    ): LoteTipo? {
+        tipos.firstOrNull { it.id == idTipo }?.let { return it }
+        val refreshed = api.listLotesTipos(credentials)
+            .filter { it.activo }
+            .sortedBy { it.nombre.lowercase() }
+        if (refreshed.isNotEmpty()) {
+            tipos = refreshed
+        }
+        return tipos.firstOrNull { it.id == idTipo }
+    }
+
+    private fun submitHijoScan() {
+        val parent = loadedLote ?: return
+        if (parent.tipoEsFinal) return
+        if (!parent.canDeleteByEstatus) {
+            Toast.makeText(this, R.string.empaque_contenido_blocked_estatus, Toast.LENGTH_LONG).show()
+            return
+        }
+        val raw = binding.hijosScanInput.text?.toString().orEmpty().trim()
+        val hijoId = raw.filter { it.isDigit() }.toIntOrNull()
+        if (hijoId == null || hijoId < 1) {
+            Toast.makeText(this, R.string.empaque_lote_invalid_id, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (hijoId == parent.lote.id) {
+            Toast.makeText(this, getString(R.string.empaque_hijo_invalid, hijoId), Toast.LENGTH_LONG)
+                .show()
+            return
+        }
+        binding.hijosScanInput.setText("")
+        val credentials = resolveEmpaqueCredentials() ?: return
+        val session = sessionStore.load()
+        hideKeyboard()
+        setCreating(true)
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val api = PackingTrackerApi(configStore.load().serverUrl)
+                    val detalle = api.getLoteDetalle(credentials, hijoId)
+                    val tipo = resolveTipo(api, credentials, detalle.lote.idTipo)
+                    if (tipo?.esFinal != true) {
+                        throw ApiException(code = "hijo_no_final", httpStatus = 409)
+                    }
+                    if (detalle.lote.padreId != null) {
+                        throw ApiException(code = "hijo_ya_tiene_padre", httpStatus = 409)
+                    }
+                    if (detalle.estatus != LoteEstatus.DISPONIBLE) {
+                        throw ApiException(code = "hijo_no_disponible", httpStatus = 409)
+                    }
+                    val usuarioId = session.usuarioId
+                    api.updateLote(
+                        credentials,
+                        hijoId,
+                        UpdateLoteRequest(
+                            idTipo = detalle.lote.idTipo,
+                            padreId = parent.lote.id,
+                            idUnidad = detalle.lote.idUnidad,
+                            usuarioId = usuarioId,
+                            idOrigenUsuario = if (usuarioId != null) ORIGEN_USUARIO_INTERNO else null,
+                        ),
+                    )
+                    loadFullLote(api, credentials, parent.lote.id)
+                }
+            }
+            setCreating(false)
+            result.onSuccess { snapshot ->
+                applyLoteDetalle(snapshot)
+                Toast.makeText(
+                    this@EmpaqueActivity,
+                    getString(R.string.empaque_hijo_added, hijoId),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }.onFailure { error ->
+                Toast.makeText(this@EmpaqueActivity, mapHijoError(error, hijoId), Toast.LENGTH_LONG)
+                    .show()
+            }
+        }
+    }
+
+    private fun resolveEmpaqueCredentials(): ApiCredentials? {
+        val config = configStore.load()
+        val session = sessionStore.load()
+        val credentials = ApiCredentialsResolver.resolve(config, session)
+        if (credentials == null) {
+            Toast.makeText(this, R.string.empaque_error_auth, Toast.LENGTH_LONG).show()
+            return null
+        }
+        return credentials
+    }
+
+    private fun mapHijoError(error: Throwable, hijoId: Int): String {
+        return when (error) {
+            is ApiException -> when (error.code) {
+                "not_found", "http_404" -> getString(R.string.empaque_hijo_not_found, hijoId)
+                "hijo_no_final", "hijo_invalid" -> getString(R.string.empaque_hijo_invalid, hijoId)
+                "hijo_ya_tiene_padre" -> getString(R.string.empaque_hijo_ya_tiene_padre, hijoId)
+                "hijo_no_disponible" -> getString(R.string.empaque_hijo_no_disponible, hijoId)
+                "invalid_padre_id" -> getString(R.string.empaque_error_padre)
+                else -> mapError(error)
+            }
+            else -> getString(R.string.empaque_error_network)
+        }
+    }
+
+    private fun confirmUnlinkHijo(hijo: Lote) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.empaque_hijo_unlink)
+            .setMessage(getString(R.string.empaque_hijo_unlink_confirm, hijo.id))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.empaque_hijo_unlink) { _, _ ->
+                unlinkPadreFromLote(hijoId = hijo.id, refreshParentId = loadedLote?.lote?.id)
+            }
+            .show()
+    }
+
+    private fun confirmUnlinkPadre(padreId: Int) {
+        val loaded = loadedLote ?: return
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.empaque_padre_unlink)
+            .setMessage(getString(R.string.empaque_padre_unlink_confirm, padreId))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.empaque_padre_unlink) { _, _ ->
+                unlinkPadreFromLote(hijoId = loaded.lote.id, refreshParentId = null)
+            }
+            .show()
+    }
+
+    private fun unlinkPadreFromLote(hijoId: Int, refreshParentId: Int?) {
+        val credentials = resolveEmpaqueCredentials() ?: return
+        val session = sessionStore.load()
+        setCreating(true)
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val api = PackingTrackerApi(configStore.load().serverUrl)
+                    val detalle = api.getLoteDetalle(credentials, hijoId)
+                    if (detalle.lote.padreId == null) {
+                        throw ApiException(code = "hijo_sin_padre", httpStatus = 409)
+                    }
+                    if (detalle.estatus == LoteEstatus.EMBARCADO ||
+                        detalle.estatus == LoteEstatus.RECIBIDO
+                    ) {
+                        throw ApiException(code = "hijo_no_disponible", httpStatus = 409)
+                    }
+                    val usuarioId = session.usuarioId
+                    api.updateLote(
+                        credentials,
+                        hijoId,
+                        UpdateLoteRequest(
+                            idTipo = detalle.lote.idTipo,
+                            padreId = null,
+                            idUnidad = detalle.lote.idUnidad,
+                            usuarioId = usuarioId,
+                            idOrigenUsuario = if (usuarioId != null) {
+                                ORIGEN_USUARIO_INTERNO
+                            } else {
+                                null
+                            },
+                        ),
+                    )
+                    val reloadId = refreshParentId ?: hijoId
+                    loadFullLote(api, credentials, reloadId)
+                }
+            }
+            setCreating(false)
+            result.onSuccess { snapshot ->
+                applyLoteDetalle(snapshot)
+                Toast.makeText(
+                    this@EmpaqueActivity,
+                    if (refreshParentId != null) {
+                        getString(R.string.empaque_hijo_unlinked, hijoId)
+                    } else {
+                        getString(R.string.empaque_padre_unlinked)
+                    },
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }.onFailure { error ->
+                Toast.makeText(
+                    this@EmpaqueActivity,
+                    mapHijoError(error, hijoId),
+                    Toast.LENGTH_LONG,
+                ).show()
             }
         }
     }

@@ -18,6 +18,7 @@ import com.packingtracker.app.api.ApiException
 import com.packingtracker.app.api.CreateRecepcionLoteRequest
 import com.packingtracker.app.api.CreateRecepcionRequest
 import com.packingtracker.app.api.Expedicion
+import com.packingtracker.app.api.ExpedicionEstatusIds
 import com.packingtracker.app.api.PackingTrackerApi
 import com.packingtracker.app.api.Recepcion
 import com.packingtracker.app.api.RecepcionLote
@@ -74,6 +75,7 @@ class RecepcionesActivity :
             toolbar = binding.toolbar,
             drawerContent = binding.drawerContent,
             onConsultarRecepciones = { openRecepcionesModal() },
+            onConsultarExpediciones = { openExpedicionesModal() },
             onBeforeBack = {
                 closeExpedicionesListaIfOpen() || closeRecepcionesListaIfOpen()
             },
@@ -139,6 +141,7 @@ class RecepcionesActivity :
     }
 
     override fun onExpedicionSelected(expedicion: Expedicion) {
+        if (loadedRecepcion != null) return
         binding.expedicionIdInput.setText(expedicion.id.toString())
         lookupExpedicionById(expedicion.id)
     }
@@ -151,7 +154,6 @@ class RecepcionesActivity :
     // region Overlays
 
     private fun openExpedicionesModal() {
-        if (loadedRecepcion != null) return
         if (supportFragmentManager.findFragmentByTag(ExpedicionesListaFragment.TAG) != null) {
             binding.expedicionesListaOverlay.visibility = View.VISIBLE
             return
@@ -160,7 +162,10 @@ class RecepcionesActivity :
         supportFragmentManager.beginTransaction()
             .replace(
                 R.id.expedicionesListaOverlay,
-                ExpedicionesListaFragment.newInstance(abierta = null),
+                ExpedicionesListaFragment.newInstanceForEstatusList(
+                    ExpedicionEstatusIds.PENDIENTE_RECEPCION,
+                    ExpedicionEstatusIds.RECEPCION,
+                ),
                 ExpedicionesListaFragment.TAG,
             )
             .commit()

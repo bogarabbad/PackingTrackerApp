@@ -131,6 +131,14 @@ data class CreateLoteRequest(
     val idOrigenUsuario: Int? = null,
 )
 
+data class UpdateLoteRequest(
+    val idTipo: Int,
+    val padreId: Int? = null,
+    val idUnidad: Int? = null,
+    val usuarioId: Int? = null,
+    val idOrigenUsuario: Int? = null,
+)
+
 data class Ubicacion(
     val id: Int,
     val idCategoria: Int,

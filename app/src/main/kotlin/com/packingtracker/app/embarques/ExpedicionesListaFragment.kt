@@ -235,13 +235,9 @@ class ExpedicionesListaFragment : Fragment() {
 
         val filterId = selectedFilterId()
         val filterUnidadId = selectedUnidadId
-        val multiEstatus = allowedIdEstatus.size > 1
-        val filterAbierta = when {
-            selectedIdEstatus != null && !multiEstatus -> null
-            multiEstatus -> false
-            else -> selectedAbierta
-        }
-        val filterIdEstatus = if (multiEstatus) null else selectedIdEstatus
+        val filterAbierta = if (allowedIdEstatus.isNotEmpty()) null else selectedAbierta
+        val filterIdEstatus = selectedIdEstatus.takeIf { allowedIdEstatus.size <= 1 }
+        val filterIdEstatusIn = allowedIdEstatus.takeIf { it.size > 1 }
         showLoading()
         viewLifecycleOwner.lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -263,20 +259,15 @@ class ExpedicionesListaFragment : Fragment() {
                             allowedIdEstatus,
                         )
                     } else {
-                        val raw = api.listExpediciones(
+                        api.listExpediciones(
                             credentials = credentials,
                             page = page,
                             items = PAGE_SIZE,
                             idUnidad = filterUnidadId,
                             abierta = filterAbierta,
                             idEstatus = filterIdEstatus,
+                            idEstatusIn = filterIdEstatusIn,
                         )
-                        if (allowedIdEstatus.isEmpty()) {
-                            raw
-                        } else {
-                            val filtered = raw.items.filter { it.idEstatus in allowedIdEstatus }
-                            PagedResult(items = filtered, meta = raw.meta)
-                        }
                     }
                     paged.items.mapNotNull { it.ubicacionSalidaId }.distinct().forEach { id ->
                         if (!ubicacionesById.containsKey(id)) {

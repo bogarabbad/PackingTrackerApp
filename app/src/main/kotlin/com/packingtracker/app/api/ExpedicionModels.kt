@@ -9,6 +9,7 @@ data class Expedicion(
     val ubicacionSalidaId: Int?,
     val usuarioId: Int?,
     val idOrigenUsuario: Int?,
+    val choferUsuarioId: Int? = null,
     val creadoEn: String,
     val actualizadoEn: String,
 ) {

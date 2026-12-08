@@ -97,6 +97,7 @@ class LoginActivity : AppCompatActivity() {
                         usuarioNombre = login.usuarioNombre,
                         usuarioUbicacionId = login.usuarioUbicacionId,
                         permisos = login.permisos,
+                        roles = login.roles,
                     )
                 )
                 startActivity(

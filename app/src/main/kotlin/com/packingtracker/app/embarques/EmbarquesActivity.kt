@@ -890,6 +890,8 @@ class EmbarquesActivity :
                 "lote_ya_embarcado" -> getString(R.string.embarques_error_lote_embarcado)
                 "expedicion_sin_ubicacion_salida" ->
                     getString(R.string.embarques_error_sin_ubicacion_salida)
+                "expedicion_has_lotes" -> getString(R.string.embarques_error_has_lotes)
+                "expedicion_has_recepciones" -> getString(R.string.embarques_error_has_recepciones)
                 "record_in_use", "http_409" -> getString(R.string.embarques_error_in_use)
                 "usuario_sin_ubicacion" -> getString(R.string.error_usuario_sin_ubicacion)
                 else -> getString(R.string.embarques_error_generic, error.code)

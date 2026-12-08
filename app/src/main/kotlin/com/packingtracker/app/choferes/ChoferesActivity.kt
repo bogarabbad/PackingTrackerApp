@@ -241,6 +241,13 @@ class ChoferesActivity :
             snapshot.carga.resumen.lotes,
             snapshot.carga.resumen.productos,
         )
+        val session = sessionStore.load()
+        binding.choferValue.text = when {
+            expedicion.choferUsuarioId == null -> getString(R.string.choferes_chofer_sin)
+            session.usuarioId != null && session.usuarioId == expedicion.choferUsuarioId ->
+                getString(R.string.choferes_chofer_yo, expedicion.choferUsuarioId)
+            else -> getString(R.string.choferes_chofer_value, expedicion.choferUsuarioId)
+        }
         binding.estatusText.text = ExpedicionEstatusLabel.of(this, expedicion)
         updateManagedUi()
         updateActionButtons(busy = false)
@@ -297,6 +304,10 @@ class ChoferesActivity :
             Toast.makeText(this, R.string.choferes_error_no_llegable, Toast.LENGTH_LONG).show()
             return
         }
+        if (!sessionStore.load().canManageExpedicionTransito(current.carga.expedicion.choferUsuarioId)) {
+            Toast.makeText(this, R.string.choferes_error_otro_chofer, Toast.LENGTH_LONG).show()
+            return
+        }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.choferes_llegar_confirm_title)
             .setMessage(
@@ -340,6 +351,10 @@ class ChoferesActivity :
         val current = loaded ?: return
         if (!current.carga.expedicion.puedeSalir) {
             Toast.makeText(this, R.string.choferes_error_no_salible, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!sessionStore.load().canManageExpedicionTransito(current.carga.expedicion.choferUsuarioId)) {
+            Toast.makeText(this, R.string.choferes_error_otro_chofer, Toast.LENGTH_LONG).show()
             return
         }
         MaterialAlertDialogBuilder(this)
@@ -398,9 +413,11 @@ class ChoferesActivity :
     private fun updateActionButtons(busy: Boolean) {
         val hasLoaded = loaded != null
         val expedicion = loaded?.carga?.expedicion
+        val session = sessionStore.load()
+        val ownsTransito = session.canManageExpedicionTransito(expedicion?.choferUsuarioId)
         val canIniciar = !busy && expedicion?.puedeIniciar == true
-        val canLlegar = !busy && expedicion?.puedeLlegar == true
-        val canSalir = !busy && expedicion?.puedeSalir == true
+        val canLlegar = !busy && expedicion?.puedeLlegar == true && ownsTransito
+        val canSalir = !busy && expedicion?.puedeSalir == true && ownsTransito
         binding.clearButton.isEnabled = !busy && hasLoaded
         binding.expedicionSearchButton.isEnabled = !busy
         binding.expedicionIdInput.isEnabled = !busy
@@ -473,6 +490,9 @@ class ChoferesActivity :
             is ApiException -> when (error.code) {
                 "unauthorized", "invalid_token", "token_expired" ->
                     getString(R.string.choferes_error_auth)
+                "auth_required" -> getString(R.string.choferes_error_auth_required)
+                "forbidden" -> getString(R.string.choferes_error_auth)
+                "expedicion_otro_chofer" -> getString(R.string.choferes_error_otro_chofer)
                 "expedicion_no_iniciable" -> getString(R.string.choferes_error_no_iniciable)
                 "expedicion_no_llegable" -> getString(R.string.choferes_error_no_llegable)
                 "expedicion_no_salible" -> getString(R.string.choferes_error_no_salible)

@@ -5,13 +5,15 @@ package com.packingtracker.app.auth
  *
  * Módulos ↔ permisos (cualquiera basta para ver el módulo):
  * - Empaque: lotes / productos / referencias
- * - Expediciones (Embarques): crear expedición y embarcar
- * - Choferes: editar expedición (iniciar viaje / salida)
+ * - Expediciones (Embarques): crear expedición y embarcar/desembarcar
+ * - Choferes: iniciar / llegar (estacionar) / salir
  * - Recepciones: crear/editar recepciones y recibir lotes
  *
  * Roles semilla del API:
- * - empacador → Empaque
- * - embarque / supervisor → Expediciones, Choferes, Recepciones
+ * - empacador → Empaque + Recepciones
+ * - embarque → Expediciones (cargar/descargar; sin tránsito ni recepciones)
+ * - supervisor → Expediciones + Recepciones (+ ubicaciones.todas)
+ * - chofer → Choferes (solo tránsito)
  * - admin → todos
  */
 object AppPermissions {
@@ -22,7 +24,11 @@ object AppPermissions {
 
     const val EXPEDICIONES_CREAR = "expediciones.crear"
     const val EXPEDICIONES_EDITAR = "expediciones.editar"
+    const val EXPEDICIONES_INICIAR = "expediciones.iniciar"
+    const val EXPEDICIONES_LLEGAR = "expediciones.llegar"
+    const val EXPEDICIONES_SALIR = "expediciones.salir"
     const val EXPEDICIONES_LOTES_CREAR = "expediciones_lotes.crear"
+    const val EXPEDICIONES_LOTES_ELIMINAR = "expediciones_lotes.eliminar"
 
     const val RECEPCIONES_CREAR = "recepciones.crear"
     const val RECEPCIONES_EDITAR = "recepciones.editar"
@@ -44,11 +50,14 @@ enum class AppModule(
         setOf(
             AppPermissions.EXPEDICIONES_CREAR,
             AppPermissions.EXPEDICIONES_LOTES_CREAR,
+            AppPermissions.EXPEDICIONES_LOTES_ELIMINAR,
         ),
     ),
     CHOFERES(
         setOf(
-            AppPermissions.EXPEDICIONES_EDITAR,
+            AppPermissions.EXPEDICIONES_INICIAR,
+            AppPermissions.EXPEDICIONES_LLEGAR,
+            AppPermissions.EXPEDICIONES_SALIR,
         ),
     ),
     RECEPCIONES(
