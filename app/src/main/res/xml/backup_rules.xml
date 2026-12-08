@@ -6,4 +6,7 @@
     <exclude
         domain="sharedpref"
         path="packing_tracker_user_session.xml" />
+    <exclude
+        domain="sharedpref"
+        path="packing_tracker_config.xml" />
 </full-backup-content>
