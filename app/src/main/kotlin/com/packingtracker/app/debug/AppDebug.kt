@@ -16,15 +16,18 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Interruptor global de logs de depuración en el dispositivo.
+ * Arranca apagado; [init] lo enciende solo en builds debuggables.
  * Pon [enabled] en `false` para silenciar todos los helpers de debug.
  *
  * En algunos equipos (p. ej. con depuración inalámbrica) Logcat no es legible
  * (`0 B readable`). Por eso también se escribe en un archivo local:
  * `files/debug/packing-debug.log`
+ *
+ * Nunca registra cuerpos de login ni tokens en claro.
  */
 object AppDebug {
     @JvmField
-    var enabled: Boolean = true
+    var enabled: Boolean = false
 
     private const val TAG = "PackingTrackerDebug"
     private const val CHUNK = 3500
@@ -38,6 +41,12 @@ object AppDebug {
     private val lock = Any()
 
     fun init(context: Context) {
+        val debuggable = (context.applicationInfo.flags and
+            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        enabled = debuggable
+        if (!enabled) {
+            return
+        }
         val dir = File(context.applicationContext.filesDir, "debug")
         if (!dir.exists()) {
             dir.mkdirs()
@@ -106,17 +115,18 @@ object AppDebug {
                 return chain.proceed(request)
             }
 
+            val sensitive = isSensitiveRequest(request.url.encodedPath)
             val requestBody = request.body
-            val requestBodyText = if (requestBody == null) {
-                "<empty>"
-            } else {
-                runCatching {
+            val requestBodyText = when {
+                requestBody == null -> "<empty>"
+                sensitive -> "<redacted>"
+                else -> runCatching {
                     val buffer = Buffer()
                     requestBody.writeTo(buffer)
                     val charset = requestBody.contentType()
                         ?.charset(Charsets.UTF_8)
                         ?: Charsets.UTF_8
-                    buffer.readString(charset)
+                    redactSecrets(buffer.readString(charset))
                 }.getOrElse { "<unreadable body: ${it.message}>" }
             }
 
@@ -145,11 +155,13 @@ object AppDebug {
             val rawBody = response.body
             val contentType = rawBody?.contentType()
             val bodyBytes = rawBody?.bytes() ?: ByteArray(0)
-            val responseBodyText = if (bodyBytes.isEmpty()) {
-                "<empty>"
-            } else {
-                val charset: Charset = contentType?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
-                String(bodyBytes, charset)
+            val responseBodyText = when {
+                bodyBytes.isEmpty() -> "<empty>"
+                sensitive -> "<redacted>"
+                else -> {
+                    val charset: Charset = contentType?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                    redactSecrets(String(bodyBytes, charset))
+                }
             }
 
             d(
@@ -164,6 +176,21 @@ object AppDebug {
             return response.newBuilder()
                 .body(bodyBytes.toResponseBody(contentType))
                 .build()
+        }
+
+        private fun isSensitiveRequest(path: String): Boolean {
+            val normalized = path.lowercase(Locale.US)
+            return normalized.endsWith("/auth/login") ||
+                normalized.contains("/auth/login?") ||
+                normalized.endsWith("/auth/refresh")
+        }
+
+        private fun redactSecrets(body: String): String {
+            return body
+                .replace(
+                    Regex(""""(CONTRASENA|PASSWORD|TOKEN|ACCESS_TOKEN|REFRESH_TOKEN)"\s*:\s*"[^"]*"""", RegexOption.IGNORE_CASE),
+                    """"$1":"***"""",
+                )
         }
 
         private fun formatHeaders(headers: Headers): String {
