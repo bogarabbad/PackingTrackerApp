@@ -294,6 +294,7 @@ class PackingTrackerApi(
             .put("CLAVE_PRODUCTO", request.claveProducto)
             .put("CANTIDAD", request.cantidad)
             .put("ID_UNIDAD", request.idUnidad)
+            .put("ID_LOTE_REFERENCIA", request.idLoteReferencia ?: JSONObject.NULL)
             .toString()
 
         val httpRequest = Request.Builder()
@@ -317,6 +318,7 @@ class PackingTrackerApi(
             .put("CLAVE_PRODUCTO", request.claveProducto)
             .put("CANTIDAD", request.cantidad)
             .put("ID_UNIDAD", request.idUnidad)
+            .put("ID_LOTE_REFERENCIA", request.idLoteReferencia ?: JSONObject.NULL)
             .toString()
 
         val httpRequest = Request.Builder()
@@ -1322,6 +1324,7 @@ class PackingTrackerApi(
         claveProducto = json.getString("CLAVE_PRODUCTO"),
         cantidad = json.getDouble("CANTIDAD"),
         idUnidad = json.getInt("ID_UNIDAD"),
+        idLoteReferencia = json.nullableInt("ID_LOTE_REFERENCIA"),
     )
 
     private fun parseLoteReferencia(json: JSONObject): LoteReferencia = LoteReferencia(

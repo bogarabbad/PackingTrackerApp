@@ -8,6 +8,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -30,7 +31,7 @@ import com.packingtracker.app.auth.ModuleGate
 import com.packingtracker.app.auth.UserSessionStore
 import com.packingtracker.app.config.AppConfigStore
 import com.packingtracker.app.databinding.ActivityRecepcionesBinding
-import com.packingtracker.app.databinding.DialogRecepcionObservacionesBinding
+import com.packingtracker.app.databinding.DialogRecepcionLoteContenidoBinding
 import com.packingtracker.app.databinding.ItemLoteContenidoBinding
 import com.packingtracker.app.embarques.ExpedicionEstatusLabel
 import com.packingtracker.app.embarques.ExpedicionesListaFragment
@@ -58,6 +59,17 @@ class RecepcionesActivity :
     private var overrideUbicacion: Ubicacion? = null
     private var selectedExpedicion: Expedicion? = null
     private var loadedRecepcion: LoadedRecepcion? = null
+
+    private val pendientesLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val data = result.data ?: return@registerForActivityResult
+        val loteId = data.getIntExtra(RecepcionesPendientesActivity.EXTRA_RESULT_LOTE_ID, 0)
+        if (loteId < 1) return@registerForActivityResult
+        val observaciones = data.getStringExtra(RecepcionesPendientesActivity.EXTRA_RESULT_OBSERVACIONES)
+        recibirLote(loteId, observaciones)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,6 +100,7 @@ class RecepcionesActivity :
         binding.deleteRecepcionButton.setOnClickListener { confirmDeleteRecepcion() }
         binding.cerrarButton.setOnClickListener { confirmCerrarRecepcion() }
         binding.lotesRefreshButton.setOnClickListener { refreshRecepcion() }
+        binding.pendientesButton.setOnClickListener { openPendientes() }
         binding.expedicionSearchButton.setOnClickListener { openExpedicionesModal() }
         binding.recepcionIdInput.setOnEditorActionListener { _, actionId, event ->
             if (isSubmitEditorAction(actionId, event)) {
@@ -531,26 +544,79 @@ class RecepcionesActivity :
             return
         }
         binding.loteScanInput.setText("")
-        promptObservacionesAndRecibir(loteId)
+        showLoteContenidoAndRecibir(loteId)
         binding.loteScanInput.requestFocus()
     }
 
-    private fun promptObservacionesAndRecibir(loteId: Int) {
-        val dialogBinding = DialogRecepcionObservacionesBinding.inflate(layoutInflater)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.recepciones_observaciones_title, loteId))
+    private fun openPendientes() {
+        val loaded = loadedRecepcion ?: return
+        pendientesLauncher.launch(
+            RecepcionesPendientesActivity.intent(
+                context = this,
+                recepcionId = loaded.recepcion.id,
+                expedicionId = loaded.recepcion.idExpedicion,
+                ubicacionId = loaded.recepcion.ubicacionId,
+                ubicacionLabel = loaded.ubicacion?.displayLabel(),
+                recepcionAbierta = loaded.abierta,
+            ),
+        )
+    }
+
+    private fun showLoteContenidoAndRecibir(loteId: Int) {
+        val credentials = resolveCredentials() ?: return
+        val dialogBinding = DialogRecepcionLoteContenidoBinding.inflate(layoutInflater)
+        dialogBinding.loteHeaderText.text = getString(R.string.recepciones_contenido_header, loteId)
+        dialogBinding.loteTipoText.text = getString(R.string.recepciones_contenido_loading)
+        dialogBinding.observacionesSection.visibility = View.VISIBLE
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.recepciones_contenido_dialog_title)
             .setView(dialogBinding.root)
             .setNegativeButton(android.R.string.cancel, null)
-            .setNeutralButton(R.string.recepciones_observaciones_skip) { _, _ ->
-                recibirLote(loteId, observaciones = null)
-            }
-            .setPositiveButton(R.string.recepciones_observaciones_confirm) { _, _ ->
-                val observaciones = dialogBinding.observacionesInput.text?.toString()
-                    ?.trim()
-                    ?.takeIf { it.isNotEmpty() }
-                recibirLote(loteId, observaciones)
-            }
+            .setPositiveButton(R.string.recepciones_observaciones_confirm, null)
             .show()
+
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val observaciones = dialogBinding.observacionesInput.text?.toString()
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            dialog.dismiss()
+            recibirLote(loteId, observaciones)
+        }
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    LoteRecepcionContenidoLoader.load(
+                        api = PackingTrackerApi(configStore.load().serverUrl),
+                        credentials = credentials,
+                        loteId = loteId,
+                    )
+                }
+            }
+            if (!dialog.isShowing) return@launch
+            result.onSuccess { contenido ->
+                dialogBinding.loteTipoText.text = buildString {
+                    append(contenido.raiz.tipoNombre)
+                    append(" · ")
+                    append(
+                        if (contenido.raiz.esFinal) {
+                            getString(R.string.recepciones_contenido_kind_final)
+                        } else {
+                            getString(R.string.recepciones_contenido_kind_agrupador)
+                        },
+                    )
+                }
+                RecepcionLoteContenidoUi.render(
+                    this@RecepcionesActivity,
+                    dialogBinding.contenidoList,
+                    contenido,
+                )
+            }.onFailure { error ->
+                dialogBinding.loteTipoText.text = mapLoteError(error, loteId)
+                dialogBinding.contenidoList.removeAllViews()
+            }
+        }
     }
 
     private fun recibirLote(loteId: Int, observaciones: String?) {
@@ -927,6 +993,8 @@ class RecepcionesActivity :
         binding.loteScanInput.isEnabled = canEditAbierta
         binding.cerrarButton.isEnabled = canEditAbierta
         binding.lotesRefreshButton.isEnabled = !busy && hasRecepcion
+        binding.pendientesButton.isEnabled = !busy && hasRecepcion
+        binding.pendientesButton.alpha = if (!busy && hasRecepcion) 1f else 0.35f
     }
 
     private fun resolveCredentials(): ApiCredentials? {

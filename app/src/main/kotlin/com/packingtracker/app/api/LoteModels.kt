@@ -58,6 +58,7 @@ data class LoteProducto(
     val claveProducto: String,
     val cantidad: Double,
     val idUnidad: Int,
+    val idLoteReferencia: Int? = null,
 )
 
 data class LoteReferencia(
@@ -93,6 +94,7 @@ data class CreateLoteProductoRequest(
     val claveProducto: String,
     val cantidad: Double,
     val idUnidad: Int,
+    val idLoteReferencia: Int? = null,
 )
 
 data class UpdateLoteProductoRequest(
@@ -100,6 +102,7 @@ data class UpdateLoteProductoRequest(
     val claveProducto: String,
     val cantidad: Double,
     val idUnidad: Int,
+    val idLoteReferencia: Int? = null,
 )
 
 data class CreateLoteReferenciaRequest(

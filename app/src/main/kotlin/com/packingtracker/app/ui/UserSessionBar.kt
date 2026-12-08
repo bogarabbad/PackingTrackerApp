@@ -1,16 +1,28 @@
 package com.packingtracker.app.ui
 
+import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.TextView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.packingtracker.app.R
+import com.packingtracker.app.api.ApiCredentialsResolver
+import com.packingtracker.app.api.PackingTrackerApi
+import com.packingtracker.app.auth.UserSession
 import com.packingtracker.app.auth.UserSessionStore
+import com.packingtracker.app.config.AppConfigStore
 import com.packingtracker.app.databinding.DialogUserSessionBinding
 import com.packingtracker.app.databinding.IncludeUserSessionBinding
 import com.packingtracker.app.databinding.ItemUserRoleBinding
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 object UserSessionBar {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     fun bind(binding: IncludeUserSessionBinding) {
         bind(binding.userSessionBar, binding.toolbarUserName)
     }
@@ -37,7 +49,8 @@ object UserSessionBar {
 
     private fun showSessionDialog(anchor: View) {
         val context = anchor.context
-        val session = UserSessionStore(context).load()
+        val sessionStore = UserSessionStore(context)
+        val session = sessionStore.load()
         if (!session.isValid()) {
             return
         }
@@ -49,6 +62,7 @@ object UserSessionBar {
             session.usuarioNombre?.takeIf { it.isNotBlank() } ?: empty
         dialogBinding.userSessionUsuarioValue.text =
             session.usuarioCodigo?.takeIf { it.isNotBlank() } ?: empty
+        dialogBinding.userSessionUbicacionValue.text = ubicacionText(context, session, empty)
 
         dialogBinding.userSessionRolesList.removeAllViews()
         if (session.roles.isEmpty()) {
@@ -70,5 +84,56 @@ object UserSessionBar {
             .setView(dialogBinding.root)
             .setPositiveButton(R.string.user_session_close, null)
             .show()
+
+        maybeResolveUbicacionLabel(
+            sessionStore = sessionStore,
+            session = session,
+            valueView = dialogBinding.userSessionUbicacionValue,
+            empty = empty,
+        )
+    }
+
+    private fun ubicacionText(context: Context, session: UserSession, empty: String): String {
+        session.usuarioUbicacionLabel?.takeIf { it.isNotBlank() }?.let { return it }
+        val id = session.usuarioUbicacionId ?: return empty
+        return context.getString(R.string.user_session_ubicacion_fallback, id)
+    }
+
+    private fun maybeResolveUbicacionLabel(
+        sessionStore: UserSessionStore,
+        session: UserSession,
+        valueView: TextView,
+        empty: String,
+    ) {
+        val ubicacionId = session.usuarioUbicacionId
+        if (ubicacionId == null) {
+            valueView.text = empty
+            return
+        }
+        if (!session.usuarioUbicacionLabel.isNullOrBlank()) {
+            return
+        }
+
+        val context = valueView.context
+        val config = AppConfigStore(context).load()
+        val credentials = ApiCredentialsResolver.resolve(config, session) ?: return
+        if (config.serverUrl.isBlank()) {
+            return
+        }
+
+        scope.launch {
+            val label = withContext(Dispatchers.IO) {
+                runCatching {
+                    PackingTrackerApi(config.serverUrl)
+                        .getUbicacion(credentials, ubicacionId)
+                        .displayLabel()
+                }.getOrNull()
+            } ?: return@launch
+
+            sessionStore.save(session.copy(usuarioUbicacionLabel = label))
+            if (valueView.isAttachedToWindow) {
+                valueView.text = label
+            }
+        }
     }
 }

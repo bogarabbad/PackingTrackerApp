@@ -443,6 +443,20 @@
                                     android:textSize="13sp"
                                     android:textStyle="bold" />
 
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/pendientesButton"
+                                    style="@style/Widget.Material3.Button.TextButton"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="36dp"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minWidth="0dp"
+                                    android:paddingStart="8dp"
+                                    android:paddingEnd="8dp"
+                                    android:text="@string/recepciones_pendientes_button"
+                                    android:textAllCaps="false"
+                                    android:textSize="12sp" />
+
                                 <ImageButton
                                     android:id="@+id/lotesRefreshButton"
                                     android:layout_width="36dp"

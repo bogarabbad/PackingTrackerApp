@@ -560,6 +560,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
             binding.productosRefreshButton.visibility = View.VISIBLE
             binding.productosFilterInput.visibility = View.VISIBLE
             bindProductosScanUnidades()
+            bindProductosScanReferencias()
             val productos = filterProductos(loaded.contenido.productos)
             binding.loteContentsTitle.text = getString(
                 R.string.empaque_lote_contents_productos,
@@ -636,7 +637,12 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
     private fun filterProductos(productos: List<LoteProducto>): List<LoteProducto> {
         val query = productosFilterQuery.trim()
         if (query.isEmpty()) return productos
-        return productos.filter { it.claveProducto.contains(query, ignoreCase = true) }
+        val referenciasById = loadedLote?.contenido?.referencias?.associateBy { it.id }.orEmpty()
+        return productos.filter { producto ->
+            if (producto.claveProducto.contains(query, ignoreCase = true)) return@filter true
+            val referencia = producto.idLoteReferencia?.let { referenciasById[it] }
+            referencia?.referencia?.contains(query, ignoreCase = true) == true
+        }
     }
 
     private fun filterReferencias(referencias: List<LoteReferencia>): List<LoteReferencia> {
@@ -658,6 +664,64 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         if (labels.isNotEmpty()) {
             binding.productosScanUnidadSpinner.setSelection(previous.coerceIn(0, labels.lastIndex))
         }
+    }
+
+    private fun bindProductosScanReferencias() {
+        val options = productoReferenciaOptions()
+        val labels = options.map { it.label }
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
+        val previousId = selectedScanReferenciaId()
+        binding.productosScanReferenciaSpinner.adapter = adapter
+        val index = options.indexOfFirst { it.id == previousId }.takeIf { it >= 0 } ?: 0
+        if (labels.isNotEmpty()) {
+            binding.productosScanReferenciaSpinner.setSelection(index)
+        }
+    }
+
+    private data class ReferenciaOption(val id: Int?, val label: String)
+
+    private fun productoReferenciaOptions(
+        includeId: Int? = null,
+    ): List<ReferenciaOption> {
+        val referencias = loadedLote?.contenido?.referencias.orEmpty()
+            .sortedBy { it.referencia.lowercase(Locale.getDefault()) }
+        val options = mutableListOf(
+            ReferenciaOption(null, getString(R.string.empaque_producto_referencia_none)),
+        )
+        referencias.forEach { referencia ->
+            options.add(
+                ReferenciaOption(
+                    id = referencia.id,
+                    label = formatReferenciaOptionLabel(referencia),
+                ),
+            )
+        }
+        if (includeId != null && options.none { it.id == includeId }) {
+            options.add(
+                ReferenciaOption(
+                    id = includeId,
+                    label = getString(R.string.empaque_producto_referencia) + " #$includeId",
+                ),
+            )
+        }
+        return options
+    }
+
+    private fun formatReferenciaOptionLabel(referencia: LoteReferencia): String {
+        val tipo = referenciasTiposById[referencia.idTipo]
+        val tipoLabel = tipo?.nombre?.takeIf { it.isNotBlank() }
+            ?: tipo?.codigo?.takeIf { it.isNotBlank() }
+        return if (tipoLabel != null) {
+            "$tipoLabel · ${referencia.referencia}"
+        } else {
+            referencia.referencia
+        }
+    }
+
+    private fun selectedScanReferenciaId(): Int? {
+        val options = productoReferenciaOptions()
+        val index = binding.productosScanReferenciaSpinner.selectedItemPosition
+        return options.getOrNull(index)?.id
     }
 
     private fun bindReferenciasScanTipos() {
@@ -709,6 +773,18 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         )
         item.productoClaveInput.setText(producto.claveProducto)
         item.productoCantidadInput.setText(quantityFormat.format(producto.cantidad))
+        val referenciaOptions = productoReferenciaOptions(includeId = producto.idLoteReferencia)
+        item.productoReferenciaSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            referenciaOptions.map { it.label },
+        )
+        val selectedReferenciaIndex = referenciaOptions
+            .indexOfFirst { it.id == producto.idLoteReferencia }
+            .takeIf { it >= 0 } ?: 0
+        if (referenciaOptions.isNotEmpty()) {
+            item.productoReferenciaSpinner.setSelection(selectedReferenciaIndex)
+        }
         val labels = unidadesForTipo.map { it.codigo.ifBlank { it.nombre } }
         val unidades = if (unidadesForTipo.any { it.id == producto.idUnidad }) {
             unidadesForTipo
@@ -730,6 +806,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         item.productoClaveInput.isEnabled = editable
         item.productoCantidadInput.isEnabled = editable
         item.productoUnidadSpinner.isEnabled = editable
+        item.productoReferenciaSpinner.isEnabled = editable
         item.productoDeleteButton.visibility = if (editable) View.VISIBLE else View.GONE
 
         if (!editable) {
@@ -743,25 +820,32 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
             val clave = item.productoClaveInput.text?.toString().orEmpty().trim()
             val cantidad = item.productoCantidadInput.text?.toString()?.trim()?.toDoubleOrNull()
             val unidad = unidades.getOrNull(item.productoUnidadSpinner.selectedItemPosition)
+            val referenciaId = referenciaOptions
+                .getOrNull(item.productoReferenciaSpinner.selectedItemPosition)?.id
             val dirty = clave != producto.claveProducto ||
                 cantidad == null ||
                 cantidad != producto.cantidad ||
-                unidad?.id != producto.idUnidad
+                unidad?.id != producto.idUnidad ||
+                referenciaId != producto.idLoteReferencia
             item.productoSaveButton.visibility = if (dirty) View.VISIBLE else View.GONE
         }
         item.productoClaveInput.addTextChangedListener(simpleWatcher { refreshDirty() })
         item.productoCantidadInput.addTextChangedListener(simpleWatcher { refreshDirty() })
-        item.productoUnidadSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        val selectionListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 refreshDirty()
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
+        item.productoUnidadSpinner.onItemSelectedListener = selectionListener
+        item.productoReferenciaSpinner.onItemSelectedListener = selectionListener
         item.productoSaveButton.setOnClickListener {
             val clave = item.productoClaveInput.text?.toString().orEmpty().trim()
             val cantidad = item.productoCantidadInput.text?.toString()?.trim()?.toDoubleOrNull()
             val unidad = unidades.getOrNull(item.productoUnidadSpinner.selectedItemPosition)
+            val referenciaId = referenciaOptions
+                .getOrNull(item.productoReferenciaSpinner.selectedItemPosition)?.id
             if (clave.isEmpty() || cantidad == null || cantidad <= 0.0 || unidad == null) {
                 Toast.makeText(this, R.string.empaque_producto_invalid, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
@@ -773,6 +857,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
                     claveProducto = clave,
                     cantidad = cantidad,
                     idUnidad = unidad.id,
+                    idLoteReferencia = referenciaId,
                 ),
             )
         }
@@ -862,6 +947,9 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
             result.onSuccess { referencias ->
                 loadedLote = loaded.copy(contenido = loaded.contenido.copy(referencias = referencias))
                 updateManagedLoteUi()
+                if (loaded.tipoEsFinal) {
+                    bindProductosScanReferencias()
+                }
                 if (showToast) {
                     Toast.makeText(
                         this@EmpaqueActivity,
@@ -922,6 +1010,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         }
         val unidad = unidadesForTipo.getOrNull(binding.productosScanUnidadSpinner.selectedItemPosition)
             ?: unidadesForTipo.first()
+        val idLoteReferencia = selectedScanReferenciaId()
         binding.productosScanInput.setText("")
         createProducto(
             CreateLoteProductoRequest(
@@ -929,6 +1018,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
                 claveProducto = clave,
                 cantidad = 1.0,
                 idUnidad = unidad.id,
+                idLoteReferencia = idLoteReferencia,
             ),
         )
         binding.productosScanInput.requestFocus()
@@ -1239,6 +1329,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
         binding.productosFilterInput.isEnabled = canBrowseContenido
         binding.productosScanInput.isEnabled = canEditContenido
         binding.productosScanUnidadSpinner.isEnabled = canEditContenido
+        binding.productosScanReferenciaSpinner.isEnabled = canEditContenido
         binding.referenciasFilterInput.isEnabled = canBrowseContenido
         binding.referenciasScanInput.isEnabled = canEditContenido
         binding.referenciasScanTipoSpinner.isEnabled = canEditContenido
@@ -2018,6 +2109,7 @@ class EmpaqueActivity : AppCompatActivity(), LotesListaFragment.Listener, LotesL
                     getString(R.string.empaque_error_auth)
                 "invalid_clave_producto", "invalid_cantidad", "invalid_id_unidad",
                 "invalid_id_lote", "invalid_tipo_lote", "invalid_producto",
+                "invalid_id_lote_referencia",
                 -> getString(R.string.empaque_error_producto, error.code)
                 else -> getString(R.string.empaque_error_producto, error.code)
             }
