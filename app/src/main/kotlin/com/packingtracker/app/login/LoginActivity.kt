@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.packingtracker.app.MainActivity
 import com.packingtracker.app.R
+import com.packingtracker.app.api.ApiCredentials
 import com.packingtracker.app.api.ApiException
 import com.packingtracker.app.api.LoginRequest
 import com.packingtracker.app.api.PackingTrackerApi
@@ -79,14 +80,29 @@ class LoginActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    PackingTrackerApi(config.serverUrl).login(
+                    val api = PackingTrackerApi(config.serverUrl)
+                    val login = api.login(
                         LoginRequest(codigo = codigo, contrasena = contrasena)
                     )
+                    val ubicacionLabel = login.usuarioUbicacionId?.let { ubicacionId ->
+                        runCatching {
+                            val credentials = if (config.requiereAuth) {
+                                ApiCredentials(
+                                    authorizationBearer = login.accessToken,
+                                    deviceToken = config.token,
+                                )
+                            } else {
+                                ApiCredentials(authorizationBearer = config.token)
+                            }
+                            api.getUbicacion(credentials, ubicacionId).displayLabel()
+                        }.getOrNull()
+                    }
+                    login to ubicacionLabel
                 }
             }
             setBusy(false)
 
-            result.onSuccess { login ->
+            result.onSuccess { (login, ubicacionLabel) ->
                 val expiresAt = System.currentTimeMillis() + (login.expiresInSeconds * 1000L)
                 sessionStore.save(
                     UserSession(
@@ -96,6 +112,7 @@ class LoginActivity : AppCompatActivity() {
                         usuarioCodigo = login.usuarioCodigo,
                         usuarioNombre = login.usuarioNombre,
                         usuarioUbicacionId = login.usuarioUbicacionId,
+                        usuarioUbicacionLabel = ubicacionLabel,
                         permisos = login.permisos,
                         roles = login.roles,
                     )
